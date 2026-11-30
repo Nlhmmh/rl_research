@@ -99,18 +99,53 @@ export function WatchAI({ onBack }: { onBack: () => void }) {
     }
   }
 
+  const finished = snapshot.status === 'success' || snapshot.status === 'failed';
+
   return (
-    <main className={styles.screen}>
-      <header className={styles.header}>
+    <main className="game-screen">
+      <header className="game-header">
         <button className="btn-secondary" onClick={onBack}>
           ← {t('common.back')}
         </button>
-        <div>
-          <p className={styles.eyebrow}>POLICY EVALUATION</p>
-          <h2>{t('menu.watch')}</h2>
-        </div>
+        <h2>{t('menu.watch')}</h2>
       </header>
-      <section className={styles.panel}>
+      <section className={`stage ${styles.stage}`}>
+        <div className={styles.controls}>
+          {[1, 2, 4].map((value) => (
+            <button
+              className={`btn-secondary ${speed === value ? styles.active : ''}`}
+              aria-pressed={speed === value}
+              key={value}
+              onClick={() => changeSpeed(value as WatchSpeed)}
+            >
+              {value}×
+            </button>
+          ))}
+          <button className="btn-secondary" disabled={finished} onClick={togglePause}>
+            {paused ? t('common.resume') : t('common.pause')}
+          </button>
+          <button className={finished ? 'btn-primary' : 'btn-secondary'} onClick={restart}>
+            {t('common.restart')}
+          </button>
+        </div>
+        <div className={styles.stats}>
+          <span>Episode {snapshot.episode}</span>
+          <span>Action: {ACTION_NAMES[snapshot.action]}</span>
+          <span>Reward: {snapshot.reward.toFixed(1)}</span>
+          <span>Status: {snapshot.status}</span>
+        </div>
+        <GameCanvas
+          snapshots={[snapshot]}
+          cameraMode="follow"
+          selectedAgentId="WATCH-AI"
+          victoryAudio
+        />
+        <p className={`round-result ${finished ? snapshot.status : ''}`} role="status">
+          {finished &&
+            t(snapshot.status === 'success' ? 'watch.goalReached' : 'watch.goalNotReached')}
+        </p>
+      </section>
+      <section className={`panel ${styles.policies}`}>
         <div className={styles.controls}>
           <label className={styles.policyPicker}>
             {t('watch.savedPolicy')}
@@ -155,52 +190,10 @@ export function WatchAI({ onBack }: { onBack: () => void }) {
           <button className="btn-secondary" disabled={loadingPolicy} onClick={useRandom}>
             Use random baseline
           </button>
-          {[1, 2, 4].map((value) => (
-            <button
-              className={`btn-secondary ${speed === value ? styles.active : ''}`}
-              key={value}
-              onClick={() => changeSpeed(value as WatchSpeed)}
-            >
-              {value}×
-            </button>
-          ))}
-          <button
-            className="btn-secondary"
-            disabled={snapshot.status === 'success' || snapshot.status === 'failed'}
-            onClick={togglePause}
-          >
-            {paused ? t('common.resume') : t('common.pause')}
-          </button>
-          <button className="btn-secondary" onClick={restart}>
-            {t('common.restart')}
-          </button>
         </div>
         <p className={styles.message} role="status">
           {message}
         </p>
-        <div className={styles.stats}>
-          <span>Episode {snapshot.episode}</span>
-          <span>Action: {ACTION_NAMES[snapshot.action]}</span>
-          <span>Reward: {snapshot.reward.toFixed(1)}</span>
-          <span>Status: {snapshot.status}</span>
-        </div>
-        <GameCanvas
-          snapshots={[snapshot]}
-          cameraMode="follow"
-          selectedAgentId="WATCH-AI"
-          victoryAudio
-        />
-        {(snapshot.status === 'success' || snapshot.status === 'failed') && (
-          <div
-            className={`${styles.outcome} ${snapshot.status === 'success' ? styles.success : styles.failure}`}
-            role="status"
-          >
-            <strong>
-              {t(snapshot.status === 'success' ? 'watch.goalReached' : 'watch.goalNotReached')}
-            </strong>
-            <p>{t('watch.restartHint')}</p>
-          </div>
-        )}
       </section>
     </main>
   );

@@ -9,20 +9,21 @@ export function MainMenu({ onNavigate }: { onNavigate: (mode: Mode) => void }) {
   const { t } = useTranslation();
   return (
     <main className={styles.screen}>
-      <img className={styles.brandMark} src={emblemUrl} alt="" aria-hidden="true" />
-      <div style={{ height: 40 }} />
-      <h1>{t('gameTitle')}</h1>
-      <p className={styles.subtitle}>{t('subtitle')}</p>
-      <div className={styles.actions}>
-        <IllustratedButton onClick={() => onNavigate(Modes.Human)}>
-          {t('menu.play')}
-        </IllustratedButton>
-        <IllustratedButton variant="secondary" onClick={() => onNavigate(Modes.Watch)}>
-          {t('menu.watch')}
-        </IllustratedButton>
-        <IllustratedButton variant="secondary" onClick={() => onNavigate(Modes.Train)}>
-          {t('menu.train')}
-        </IllustratedButton>
+      <div className={styles.cover}>
+        <img className={styles.brandMark} src={emblemUrl} alt="" aria-hidden="true" />
+        <h1>{t('gameTitle')}</h1>
+        <p className={styles.subtitle}>{t('subtitle')}</p>
+        <div className={styles.actions}>
+          <IllustratedButton onClick={() => onNavigate(Modes.Human)}>
+            {t('menu.play')}
+          </IllustratedButton>
+          <IllustratedButton variant="secondary" onClick={() => onNavigate(Modes.Watch)}>
+            {t('menu.watch')}
+          </IllustratedButton>
+          <IllustratedButton variant="secondary" onClick={() => onNavigate(Modes.Train)}>
+            {t('menu.train')}
+          </IllustratedButton>
+        </div>
       </div>
     </main>
   );

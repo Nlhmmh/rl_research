@@ -1,46 +1,64 @@
 .screen {
   min-height: 100dvh;
-  padding: 4rem 1rem 2rem;
+  padding: 5rem 1rem 2rem;
+  display: grid;
+  place-items: center;
   background:
-    radial-gradient(ellipse at center, #eef1d66b 0%, transparent 65%),
+    linear-gradient(180deg, #0a1d1680, transparent 32%, #0a1d1699),
     #243d2d url('/assets/backgrounds/menu-background-1920x1080.png') center / cover no-repeat;
-  color: #152d22;
+}
+
+.cover {
+  width: min(100%, 42rem);
+  padding: clamp(1.25rem, 4vw, 2.75rem);
+  border: 1px solid #d6b775a8;
+  border-radius: 1.5rem;
+  color: #fff5da;
   text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  background: radial-gradient(ellipse at top, #3d5134, #0d211a 72%);
+  box-shadow:
+    inset 0 0 0 5px #dfbd7622,
+    0 24px 80px #06130d88;
 }
-.screen h1 {
-  margin: 0.8rem 0 0.4rem;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(2rem, 4.5vw, 12rem);
-  line-height: 1.25;
-  text-wrap: balance;
-  text-shadow: 0px 4px 8px #fff6d9;
-}
-.screen:lang(my) h1 {
-  font-family: 'Noto Serif Myanmar', 'Myanmar MN', 'Noto Sans Myanmar', serif;
-  font-size: clamp(1.75rem, 4vw, 5rem);
-  line-height: 1.45;
-}
-.screen:lang(my) {
-  font-family: 'Noto Sans Myanmar', 'Myanmar Sangam MN', 'Padauk', system-ui, sans-serif;
-}
+
 .brandMark {
-  width: 96px;
-  height: 96px;
+  width: clamp(64px, 9vw, 100px);
+  aspect-ratio: 1;
   object-fit: contain;
-  border-radius: 50%;
+  filter: drop-shadow(0 0 18px #f0ce7477);
 }
+
+.cover h1 {
+  margin: 0.6rem 0;
+  font-family: var(--display-font);
+  font-size: clamp(2rem, 5.4vw, 4rem);
+  font-weight: 600;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.cover:lang(my) h1 {
+  font-size: clamp(1.6rem, 4.3vw, 3.3rem);
+  line-height: 1.55;
+}
+
 .subtitle {
-  font-size: clamp(1rem, 2vw, 1.25rem);
-  font-weight: 650;
-  text-shadow: 0 1px 6px #fff6d9;
-  margin-bottom: 1.5rem;
+  color: #e4cf9d;
+  line-height: 1.65;
 }
+
 .actions {
   display: grid;
-  width: min(500px, 100%);
-  gap: 0.75rem;
+  width: min(25rem, 100%);
+  gap: 0.6rem;
+  margin: 1.45rem auto 0;
+}
+
+.actions button {
+  min-height: 44px;
+  background-size: 100% auto;
+}
+
+.actions button:focus-visible {
+  outline-color: #ffde8f;
 }

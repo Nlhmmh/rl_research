@@ -33,6 +33,8 @@ export const translations = {
         reset: 'Reset',
       },
       game: {
+        playAgain: 'Play Again',
+        paused: 'Game paused',
         success: "You found the Philosopher's Stone!",
         failed: 'You fell into a gap. Try again.',
         progress: 'Level progress',
@@ -96,6 +98,8 @@ export const translations = {
         reset: 'အစမှပြန်စရန်',
       },
       game: {
+        playAgain: 'ထပ်ကစားရန်',
+        paused: 'ဂိမ်း ခေတ္တရပ်ထားသည်',
         success: 'ဓာတ်လုံးကို ရှာတွေ့ပါပြီ။',
         failed: 'ချောက်ထဲကျသွားပါပြီ။ ထပ်ကြိုးစားပါ။',
         progress: 'ဂိမ်းအဆင့် တိုးတက်မှု',

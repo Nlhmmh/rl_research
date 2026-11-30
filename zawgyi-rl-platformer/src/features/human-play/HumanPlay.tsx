@@ -41,38 +41,50 @@ export function HumanPlay({ onBack }: { onBack: () => void }) {
   }
 
   const x = snapshots[0]?.x ?? LEVEL.spawnX;
-  const progress = Math.min(100, Math.round((100 * x) / LEVEL.goalX));
+  const progress =
+    outcome === 'success'
+      ? 100
+      : Math.max(
+          0,
+          Math.min(100, Math.round((100 * (x - LEVEL.spawnX)) / (LEVEL.goalX - LEVEL.spawnX))),
+        );
 
   return (
-    <main className={styles.screen}>
-      <header className={styles.header}>
+    <main className={`game-screen ${styles.screen}`}>
+      <header className="game-header">
         <button className="btn-secondary" onClick={onBack}>
           ← {t('common.back')}
         </button>
-        <div className={styles.title}>
-          <h2>{t('menu.play')}</h2>
-          <p className={styles.eyebrow}>( HUMAN MODE )</p>
-          <p className={styles.hint}>{t('game.controls')}</p>
-        </div>
+        <h2>{t('menu.play')}</h2>
       </header>
-      <section className={styles.panel}>
-        <div className={styles.controls}>
-          <button className="btn-secondary" onClick={togglePause}>
-            {paused ? t('common.resume') : t('common.pause')}
-          </button>
-          <button className="btn-secondary" onClick={restart}>
-            {t('common.restart')}
-          </button>
-          <span>
-            {t('game.progress')}: {progress}%
-          </span>
-          {outcome && (
-            <p className={styles.outcome} role="status">
-              {t(outcome === 'success' ? 'game.success' : 'game.failed')}
-            </p>
-          )}
+      <section className={`stage ${styles.panel}`}>
+        <div className={styles.toolbar}>
+          <label className={styles.progress}>
+            <span>
+              {t('game.progress')} <strong>{progress}%</strong>
+            </span>
+            <progress max={100} value={progress} />
+          </label>
+          <div className={styles.actions}>
+            <button className="btn-secondary" onClick={togglePause} disabled={outcome !== null}>
+              {paused ? t('common.resume') : t('common.pause')}
+            </button>
+            <button className={outcome ? 'btn-primary' : 'btn-secondary'} onClick={restart}>
+              {t(outcome ? 'game.playAgain' : 'common.restart')}
+            </button>
+          </div>
         </div>
         <GameCanvas snapshots={snapshots} cameraMode="follow" victoryAudio />
+        <footer className={styles.footer}>
+          <p className={styles.hint}>{t('game.controls')}</p>
+          <p className={`round-result ${outcome ?? ''}`} role="status">
+            {outcome
+              ? t(outcome === 'success' ? 'game.success' : 'game.failed')
+              : paused
+                ? t('game.paused')
+                : ''}
+          </p>
+        </footer>
       </section>
     </main>
   );

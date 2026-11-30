@@ -32,6 +32,7 @@ export function createHumanGame(callbacks: HumanGameCallbacks) {
   }
 
   function togglePause() {
+    if (env.getState().done) return;
     paused = !paused;
     resetClock();
     callbacks.onPause(paused);
@@ -54,7 +55,8 @@ export function createHumanGame(callbacks: HumanGameCallbacks) {
   function handleKeyDown(event: KeyboardEvent) {
     if (
       event.target instanceof HTMLElement &&
-      event.target.closest('input, textarea, select, [contenteditable="true"]')
+      (event.target.closest('input, textarea, select, [contenteditable="true"]') ||
+        (event.code === 'Space' && event.target.closest('button:focus-visible')))
     )
       return;
 

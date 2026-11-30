@@ -81,21 +81,18 @@ export function TrainAI({ onBack, onWatch }: { onBack: () => void; onWatch: () =
   }
 
   return (
-    <main className={styles.screen}>
-      <header className={styles.header}>
+    <main className={`game-screen ${styles.screen}`}>
+      <header className="game-header">
         <button className="btn-secondary" onClick={onBack}>
           ← {t('common.back')}
         </button>
-        <div>
-          <p className={styles.eyebrow}>MULTI-AGENT LEARNING LAB</p>
-          <h2>{t('menu.train')}</h2>
-        </div>
+        <h2>{t('menu.train')}</h2>
         <button className="btn-secondary" onClick={onWatch}>
           {t('training.watchTrained')}
         </button>
       </header>
       <div className={styles.workspace}>
-        <section className={`${styles.panel} ${styles.controlsGrid}`}>
+        <section className={`panel ${styles.controlsGrid}`}>
           <label>
             {t('training.visualization')}
             <select
@@ -216,7 +213,7 @@ export function TrainAI({ onBack, onWatch }: { onBack: () => void; onWatch: () =
             {message}
           </p>
         </section>
-        <section className={`${styles.panel} ${styles.canvasPanel}`}>
+        <section className={`stage ${styles.canvasPanel}`}>
           {renderAgents ? (
             <GameCanvas
               snapshots={snapshots}
@@ -227,7 +224,7 @@ export function TrainAI({ onBack, onWatch }: { onBack: () => void; onWatch: () =
             <p role="status">{t('training.renderDisabled')}</p>
           )}
         </section>
-        <section className={styles.panel}>
+        <section className="panel">
           <AgentStatsTable stats={stats} selectedId={selectedId} onSelect={setSelectedId} />
         </section>
       </div>
