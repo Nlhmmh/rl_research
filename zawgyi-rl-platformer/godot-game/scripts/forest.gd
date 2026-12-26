@@ -11,7 +11,7 @@ const Fx = preload("res://scripts/fx_config.gd")
 const HERO = preload("res://assets/characters/zawgyi/spritesheet.png")
 const VICTORY = preload("res://assets/characters/zawgyi/zawgyi_victory.png")
 const DEFEAT = preload("res://assets/characters/zawgyi/defeat_nimation.png")
-const GRASS = preload("res://assets/terrain/grass-platform.png")
+const TerrainRendererC = preload("res://scripts/terrain/terrain_renderer.gd")
 const STONE = preload("res://assets/objects/philosopher-stone.png")
 const EDGES := [0, 249, 497, 743, 989, 1238, 1478, 1715, 1950, 2172]
 const FEET := [476, 477, 478, 478, 450, 441, 439, 440]
@@ -55,6 +55,7 @@ var _steps_since_footstep := 0
 var _whistled := false
 var _episode_started := false
 var _effects_db := 0.0
+var terrain: TerrainRenderer
 
 func clip(sprite: AnimatedSprite2D, name_id: String, image: Texture2D, first: int, count: int, fps: float, loop := true) -> void:
 	var frames := sprite.sprite_frames
@@ -88,16 +89,9 @@ func _ready() -> void:
 			art.get_parent().add_child(extra)
 	get_viewport().size_changed.connect(fit)
 	fit()
-	for segment: Array in Sim.GROUND:
-		var tile := Sprite2D.new()
-		tile.texture = GRASS
-		tile.centered = false
-		tile.region_enabled = true
-		tile.region_rect = Rect2(54, 145, 2063, 449)
-		tile.offset.y = -217
-		tile.scale = Vector2.ONE * (segment[1] - segment[0]) / 2063
-		tile.position = Vector2(segment[0], Sim.FLOOR_Y)
-		$Platforms.add_child(tile)
+	# Grounded terrain (presentation only): foundations extend below the
+	# viewport, grass walk line aligns to Sim.FLOOR_Y; see terrain/.
+	terrain = TerrainRendererC.build($Platforms, $Decor)
 	stone.sprite_frames = SpriteFrames.new()
 	clip(stone, "shine", STONE, 0, 9, 8)
 	_stone_base_y = Sim.FLOOR_Y - 17
@@ -124,6 +118,8 @@ func apply_effects(tier: int, is_reduced: bool) -> void:
 	reduced_motion = is_reduced
 	if not is_node_ready():
 		return
+	if terrain != null and terrain.has_method("apply_quality"):
+		terrain.apply_quality(tier, is_reduced)
 	for node in [ambience, hero_fx, stone_fx, decor]:
 		if node.has_method("apply_quality"):
 			node.call("apply_quality", tier, is_reduced)

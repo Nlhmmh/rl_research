@@ -25,10 +25,12 @@ var _sway: Array = []
 func _ready() -> void:
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = 0xDEC0 + 9
-	z_index = 6
+	z_index = 1
+	visible = false  # superseded by terrain/ (oversized double decor); scene node kept for apply_quality path
 	for seg: Array in Sim.GROUND:
 		_decorate_span(float(seg[0]), float(seg[1]))
 	apply_quality(tier, reduced)
+	for child in get_children(): child.visible = false
 
 ## Place a sprite by target height, anchored so its bottom sits at `base_y`.
 func _place(tex: Texture2D, x: float, base_y: float, target_h: float, alpha: float, sway := false) -> Sprite2D:
@@ -110,7 +112,7 @@ func _mushrooms(mx: float) -> void:
 func apply_quality(new_tier: int, is_reduced: bool) -> void:
 	tier = new_tier
 	reduced = is_reduced
-	visible = Fx.decor_on(tier) and not is_reduced
+	visible = false  # disabled: superseded/oversized decor, spec SS11
 
 func _process(_delta: float) -> void:
 	if reduced or not visible:
