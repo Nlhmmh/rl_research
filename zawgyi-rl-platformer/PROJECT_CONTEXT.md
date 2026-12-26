@@ -1,5 +1,135 @@
 # Project Context
 
+## Current game and research architecture
+
+Zawgyi crosses three gaps in Himavanta Forest to reach the Philosopher's
+Stone. The Godot application has two modes. Human Play supports held movement
+and jump, pause, restart and return to menu. Watch AI plays one policy at a
+time. All new learning runs separately in Python.
+
+| Component | Preserved baseline | Current system |
+| --- | --- | --- |
+| Engine and interface | Phaser and React | Godot Compatibility, scenes and Controls |
+| Level and simulation | TypeScript | godot-game/scripts/environment.gd |
+| Play and playback | React controllers | main.gd, controls.gd and forest.gd |
+| Training | Browser Train AI and offline DQN | ai-training/train.py, learning.py and dqn.py |
+| Inference | TypeScript and TensorFlow.js | policy.gd, read-only greedy Q or DQN |
+| Bridge | Node | bridge.py and godot-game/tools/bridge.gd |
+| Reports | Recharts | CSV, JSON and Matplotlib report.py |
+| Storage | SQLite and policy API | Local JSON, catalog.gd and Godot user storage |
+| Language | i18next | TranslationServer, locales.gd and Noto Sans Myanmar |
+| Checks | Vitest | godot-game/tests and ai-training/tests |
+
+### Game directory and verification
+
+Paths in this document start at `zawgyi-rl-platformer/`. The current game
+lives in `godot-game/` with local deployment files in `godot-game/policies/`.
+All six presets export to sibling `builds/` subdirectories. The headless
+bridge locates `godot-game/` relative to `ai-training/bridge.py`. Training
+defaults to `ai-training/experiments/<run>/<agent>/` with a `checkpoints/`
+subdirectory. Explicit CLI paths resolve from the caller's working directory.
+
+The independent historical application lives in `legacy-web/`. Its SQLite
+store is `legacy-web/.data/policies.sqlite`. The Node parity adapter in
+`ai-training/tests/reference.mjs` resolves `legacy-web/src/modules/` relative
+to its own file. Legacy conversion uses this same adapter.
+
+From the game directory with Godot 4.8 on PATH and Python dependencies installed,
+run the following checks. The last command needs Node with TypeScript support.
+
+```sh
+godot --headless --path godot-game --import
+godot --headless --path godot-game --script tests/game.gd --quit-after 60
+cd ai-training
+python -m unittest discover -s tests
+python -m tests.parity
+```
+
+See [deployment instructions](README.md#export) for platform prerequisites.
+
+### Current simulation and presentation
+
+An explicitly stepped RefCounted environment keeps collision order independent
+of engine physics scheduling. Each step applies one action at 1/60 s. The
+character's feet must cross the floor from above on a solid segment. A
+grounded goal takes priority. A fall ends below y=590. Only AI has the
+1,200-step timeout. Reward includes signed movement, new walking distance,
+jump cost, one safe landing bonus per gap and the terminal outcome. The v2
+formulas in the historical guide remain the reference for this port.
+
+The forest scene builds terrain from those same segments. Camera smoothing,
+sprite poses and audio are presentation only. Watch AI runs one, two or four
+steps per physics tick. Details reports the current episode. Decision shows
+the last pre-action observation and actual action values, with unavailable
+values for random choices and unseen states. Unseen Q states choose idle.
+History shows saved configuration, exploratory rate, recent rewards and
+evaluations. The end summary compares playback with recorded Best when present.
+
+### Current learning lifecycle
+
+One process per independent agent runs a persistent Godot child. JSON lines
+carry [environment, action], with slot 0 for learning, 1 for evaluation and
+null for reset. Each response includes a snapshot, reward, termination reason,
+eight features and discrete key. The fixed environment has no randomness.
+Python seeds exploration, initialization and replay with base seed plus agent
+index. The bridge also supports model validation and greedy inference checks.
+
+Python keeps the original Q-learning Bellman update and NumPy DQN hyperparameters
+in learning.py. Evaluation is fresh and greedy every 100 episodes by default
+and at budget. The first success becomes Best. A faster success resets patience.
+Five consecutive scheduled evaluations without improvement after success stop
+training. Final records the automatic end. A requested Manual snapshot gets an
+extra evaluation without affecting patience. Evaluation consumes no training
+steps. Loading starts a new run with fresh exploration, optimizer and replay.
+
+Each run and agent has config.json, summary.json, complete episode and greedy
+CSV logs, policy checkpoints and optional charts. Partial episodes count
+towards the step budget but are excluded from completed-episode rates. The
+summary preserves the last state. Deployment includes at most ten recent
+rewards and ten greedy results. Charts thin long series. Compare runs at equal
+budgets and conditions and retain unsuccessful outcomes.
+
+### Deployment contract
+
+JSON schema 1 declares simulation explicit-1, himavanta-01, observations v2,
+rewards v2 and action mapping v1. The contract lists x, gap distance, gap width,
+height, vx, vy, grounded and goal distance in order. Action IDs 0–5 are idle,
+left, right, jump, jump-left and jump-right. Q rows contain six values keyed by
+the near/far gap bucket, width, height, vertical speed and grounded flag.
+DQN stores alternating input-major matrices and bias vectors for 8→64→64→6
+with ReLU, ReLU and linear activations. Argmax uses the first tie.
+
+Deployment includes identity, kind, timestamp, available training counters
+and evaluation information. No replay or optimizer is exported. The catalog
+scans res://policies and user://policies. It disables malformed or incompatible
+entries and defaults to a successful Best when available. Import accepts JSON
+up to 16 MiB. Unsupported legacy structures or differing recorded evaluations
+are rejected. Conversion reads SQLite in read-only mode and compares the
+greedy trajectory with the legacy simulator and agent using Node. Normal play
+and new Python training have no Node dependency.
+
+### Migration evidence and limits
+
+Godot 4.8 stable (6b1d9928d) headless tests compared 1,883 snapshots with TypeScript, including
+goal, timeout, fall and post-terminal steps. Numeric tolerance is 1e-10 for
+the simulator and 1e-4 absolute plus 1e-5 relative for NumPy versus GDScript
+values, with identical selected actions required. Two converted historical
+Best policies reproduced 500 steps for Q-learning and 466 for DQN. These are
+legacy-trained examples on one fixed level. Short new runs with 3,000 steps
+per agent (Q seeds 11 and 12, DQN seed 11, interval 2) ended in greedy
+timeouts for Q and a fall for DQN. They check integration only.
+
+Six presets produced resource packs. Platform executables, signing, native
+file pickers, browser upload, audio and real device layout need manual checks.
+The game offers a paste fallback. See [README](README.md) for commands.
+
+## Preserved browser baseline
+
+Everything below describes the legacy implementation, its original product
+requirements and historical measurements. Train AI and browser-specific
+constraints apply only to that baseline. Historical results used the
+TypeScript simulator unless explicitly identified otherwise.
+
 ## Zawgyi: Quest for the Philosopher's Stone
 
 Nathan's reinforcement learning research project is an educational 2D
@@ -24,16 +154,16 @@ training path. Both training paths publish compatible checkpoints to SQLite.
 - [Assets and localization](#assets-and-localization)
 - [Development commands](#development-commands)
 - [Reinforcement learning guide](#reinforcement-learning-guide)
-- [Product requirements](#product-requirements)
+- [Historical browser product requirements](#historical-browser-product-requirements)
 
 ## Setup
 
 Use Node.js 22.12+ for the browser app and its SQLite policy service. For
 the offline trainer, use Node 26.4, the version recorded in the trainer guide.
-Run application commands from `zawgyi-rl-platformer/`.
+From the game directory, enter `legacy-web/` and run the application commands.
 
 ```bash
-cd zawgyi-rl-platformer
+cd legacy-web
 npm install
 npm run dev
 ```
@@ -52,7 +182,7 @@ Open the address printed by Vite.
 - Pausing freezes simulation and character pose animation. Success/failure is
   displayed on the screen.
 
-Keyboard mappings are defined in `zawgyi-rl-platformer/src/features/human-play/keyboard-controller.ts`.
+Keyboard mappings are defined in `legacy-web/src/features/human-play/keyboard-controller.ts`.
 
 ### Watch AI
 
@@ -100,7 +230,7 @@ stopping or leaving an active run.
 
 ## Offline DQN training
 
-From `zawgyi-rl-platformer`, install the app dependencies with `npm install` and
+From `legacy-web`, install the app dependencies with `npm install` and
 run the commands below. The trainer uses Python 3 with NumPy and Node with native
 TypeScript support and `module.registerHooks`. It was tested with Node 26.4.
 
@@ -121,7 +251,7 @@ by default. Use `--database PATH` for a separate experiment database.
 
 ## Learning configuration
 
-`zawgyi-rl-platformer/src/modules/game/domain/level.ts` centralizes geometry, physics constants, rewards, observation settings,
+`legacy-web/src/modules/game/domain/level.ts` centralizes geometry, physics constants, rewards, observation settings,
 Q-learning defaults, sprite dimensions, and game timing.
 
 Q-learning uses a tabular Bellman update with alpha 0.1, gamma 0.95, epsilon
@@ -146,11 +276,13 @@ will succeed.
 
 ```text
 .
-├── README.md                          GitHub project overview
-├── PROJECT_CONTEXT.md                 Master project documentation
-├── AGENTS.md                          Repository contribution instructions
-├── .vscode/                           Editor settings and extension recommendations
-└── zawgyi-rl-platformer/
+├── README.md                          Game setup and deployment
+├── PROJECT_CONTEXT.md                 Architecture and research
+├── AGENTS.md                          Game instructions
+├── godot-game/                        Current game
+├── ai-training/                       Current training system
+├── builds/                            Local exports
+└── legacy-web/
     ├── index.html                     Vite HTML entry point
     ├── package.json / package-lock.json
     ├── vite.config.ts                 React build and policy middleware registration
@@ -241,7 +373,7 @@ IndexedDB policies into SQLite once per browser session.
 
 ### Policy API
 
-The [Vite policy middleware](zawgyi-rl-platformer/server/policy-storage.ts)
+The [Vite policy middleware](legacy-web/server/policy-storage.ts)
 mounts on the development and preview servers. For local use of the built
 app with saved policies, run `npm run preview`. A static host serving only
 `dist/` needs a compatible policy backend to support persistence.
@@ -259,7 +391,7 @@ and socket address with no forwarding headers.
 
 ## Assets and localization
 
-Game art and branding live under `zawgyi-rl-platformer/public/assets/`.
+Game art and branding live under `legacy-web/public/assets/`.
 
 - `characters/zawgyi/spritesheet.png` holds eight character poses.
 - `backgrounds/himavanta-forest.png` is the scene background.
@@ -279,6 +411,8 @@ provided. Ordinary movement poses follow actions and animation timing. A complet
 grounded, jumping, and falling animation model remains a refinement.
 
 ## Development commands
+
+Run these commands in `legacy-web/`.
 
 | Command | Purpose |
 | --- | --- |
@@ -569,14 +703,14 @@ restarted from saved weights.
 
 | Source | Responsibility |
 | --- | --- |
-| [Game domain](zawgyi-rl-platformer/src/modules/game/domain/) | Level, physics, reward and episode termination |
-| [RL domain and application](zawgyi-rl-platformer/src/modules/reinforcement-learning/) | Observations and evaluation |
-| [Algorithms](zawgyi-rl-platformer/src/modules/reinforcement-learning/infrastructure/algorithms/) | Q-learning, DQN and replay |
-| [Trainer worker](zawgyi-rl-platformer/src/modules/reinforcement-learning/infrastructure/workers/trainer.worker.ts) | Browser training, evaluation and checkpoint saves |
-| [Offline DQN trainer](zawgyi-rl-platformer/tools/offline-dqn/) | Python DQN, TypeScript simulator bridge, and direct SQLite saves |
-| [Policy persistence](zawgyi-rl-platformer/src/modules/reinforcement-learning/infrastructure/persistence/checkpoints.ts) | Saved policies, compatibility and run manifest |
+| [Game domain](legacy-web/src/modules/game/domain/) | Level, physics, reward and episode termination |
+| [RL domain and application](legacy-web/src/modules/reinforcement-learning/) | Observations and evaluation |
+| [Algorithms](legacy-web/src/modules/reinforcement-learning/infrastructure/algorithms/) | Q-learning, DQN and replay |
+| [Trainer worker](legacy-web/src/modules/reinforcement-learning/infrastructure/workers/trainer.worker.ts) | Browser training, evaluation and checkpoint saves |
+| [Offline DQN trainer](legacy-web/tools/offline-dqn/) | Python DQN, TypeScript simulator bridge, and direct SQLite saves |
+| [Policy persistence](legacy-web/src/modules/reinforcement-learning/infrastructure/persistence/checkpoints.ts) | Saved policies, compatibility and run manifest |
 
-## Product requirements
+## Historical browser product requirements
 
 This section records intended behavior, MVP acceptance criteria, and future
 improvements. Use the implementation sections above for current operation
@@ -756,7 +890,7 @@ The AI must learn how to play through trial and error.
 | Falls into a gap            | Large negative reward |
 | Takes unnecessary actions   | Small negative reward |
 
-Current reward settings are centralized in [the level configuration](zawgyi-rl-platformer/src/modules/game/domain/level.ts):
+Current reward settings are centralized in [the level configuration](legacy-web/src/modules/game/domain/level.ts):
 
 | Event | Reward |
 | ----- | ------ |
@@ -1213,7 +1347,7 @@ The main focus is not creating a complex platformer. It is creating an engaging 
   snapshots; it must not define a different collision model.
 - Screen components own React state and layout. Controllers coordinate
   gameplay and training. Workers and learners live under
-  [the reinforcement learning module](zawgyi-rl-platformer/src/modules/reinforcement-learning/).
+  [the reinforcement learning module](legacy-web/src/modules/reinforcement-learning/).
 - English/Burmese coverage remains a product requirement. Some diagnostic strings,
   chart headings, and statistics labels are currently English-only.
 - Existing sprite poses are selected from action and time; physically accurate

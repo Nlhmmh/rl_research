@@ -1,0 +1,78 @@
+# Zawgyi development guidelines
+
+These rules supplement the [repository guidelines](../AGENTS.md).
+Paths here are relative to the game directory, `zawgyi-rl-platformer/`.
+
+## Current systems and scope
+
+- Read the relevant part of PROJECT_CONTEXT.md and inspect the implementation
+  before editing. Report discrepancies. README.md is the quick start.
+- Godot 4.8 GDScript in `godot-game/` owns Human Play, Watch AI and the only
+  current simulator, `scripts/environment.gd`. Keep both modes independent of
+  Python, Node, databases and network access. Keep training out of the game.
+- Python in `ai-training/` owns all new training, evaluation coordination,
+  experiments and deployment export. Reuse the headless Godot process. Never
+  reproduce the physics, rewards or state encoding in Python.
+- `legacy-web/` is the preserved browser research baseline with its
+  own TypeScript simulator, Train AI and offline DQN trainer. Keep it independently
+  runnable. Its existing SQLite database, policies and results are protected.
+  Never delete policies, reset data, run destructive migrations or expose
+  browser session data. Preserve cookie isolation and offline loopback scope.
+
+## Game and interoperability
+
+- Use typed GDScript, explicit preloads, small scenes and Control nodes.
+  Render simulation state. Keep camera, animation and UI out of simulation.
+  Preserve explicit 1/60 s steps and independent resets in every path.
+  Human Play has unlimited time. AI stops on goal, fall or step 1,200.
+- Keep the Compatibility renderer, landscape controls, focus reset, keyboard
+  and multitouch. Check desktop and compact layouts. Route text through
+  TranslationServer with English and Burmese support. Keep font licenses.
+  Dispose screens, callbacks and audio. Throttle dashboard updates.
+- Keep platform exports under `builds/`. Keep resources read-only and save imports/settings under user://. Treat
+  imported JSON as untrusted. Validate the complete contract, parameters and
+  metadata before use. Change versions for incompatible changes and reject
+  mismatches safely. Preserve ordered features, six action IDs, Q keys and
+  input-major 8–64–64–6 ReLU/ReLU/linear weights.
+- Use seeded independent learners, replay, optimizer and environment state.
+  No scripted success or invented metrics. Prevent repeated reward collection.
+  Keep exploration and greedy results separate. Greedy evaluation starts
+  fresh, resolves ties by first index and must leave the learner untouched.
+- Evaluate every 100 completed episodes by default and at budget. Best starts
+  at first success and improves only on faster success. Stop after five
+  consecutive non-improvements after success or at budget. Save Final at
+  automatic end and Manual only on request. Warm starts reset training state.
+- Use Python type hints, bounded histories and explicit process cleanup.
+  Preserve failures, seeds, versions, budgets and configurations. Avoid
+  unrequested dependencies, SDKs, signing secrets or export templates.
+
+## Verification
+
+Run relevant commands from the game directory with Godot on PATH. If using
+a custom executable set GODOT for Python and invoke that binary for game tests.
+
+```sh
+godot --headless --path godot-game --import
+godot --headless --path godot-game --script tests/game.gd --quit-after 60
+cd ai-training
+python -m unittest discover -s tests
+python -m tests.parity
+```
+
+Require the game success marker and inspect script errors. The parity test
+requires Node with TypeScript support. Legacy DQN conversion also needs the npm dependencies in `legacy-web/`. For Python changes run a short seeded
+CLI smoke test and check deployed inference. Never run long experiments for
+routine checks. For legacy changes check package.json and run targeted Vitest
+tests from `legacy-web/`. Keep strict TypeScript and worker isolation.
+For docs check paths and commands. Leave visual, gameplay and device checks
+to the owner with concise steps. Distinguish pack validation from platform
+builds. Never claim an unverified result.
+
+## Research reproducibility
+
+- Keep the simulator deterministic; support seeded runs where the code already
+  does (e.g. `train.py --seed`, seeded benchmark). Record config (seed, steps,
+  algorithm, versions) when reporting experiments.
+- Compare algorithms only under equal budgets/conditions; report failures as
+  well as successes; never claim superiority from one run. Separate "verified"
+  from "expected/theoretical" in your reply.

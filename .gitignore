@@ -1,0 +1,30 @@
+# Local environments and tool caches
+.DS_Store
+*.tmp
+*.swp
+*.log
+.env
+.env.local
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+node_modules/
+.vite/
+dist/
+.godot/
+
+# Local databases and signing material
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.mobileprovision
+*.key
+export_credentials.cfg

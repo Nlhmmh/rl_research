@@ -1,27 +1,34 @@
-# Zawgyi: Quest for the Philosopher's Stone
+# Reinforcement learning games
 
-An educational browser platformer inspired by Burmese mythology. Guide Zawgyi,
-a Burmese alchemist, across Himavanta Forest to find the Philosopher's Stone.
-Humans and AI agents play the same level. The game supports English and Burmese.
+This monorepo hosts independent games and experiments for studying how agents
+learn to play. Each game keeps its own dependencies, assets, tests, research
+notes and build configuration.
 
-## Game modes
+## Available games
 
-- **Human Play.** Use the keyboard to run and jump across three gaps.
-- **Watch AI.** See how a saved policy plays, or try the random baseline for comparison.
-- **Train AI.** Train independent Q-learning or deep Q-network (DQN) agents.
-  Track how often they reach the goal and how quickly they finish.
+| Game | Challenge | Technologies |
+| --- | --- | --- |
+| [Zawgyi: Quest for the Philosopher's Stone](zawgyi-rl-platformer/README.md) | Cross three gaps in Himavanta Forest or watch a trained agent attempt the level. | Godot 4.8 and GDScript, Python and NumPy, with a historical React, TypeScript and Phaser implementation |
 
-## Quick start
+## Repository layout
 
-Use Node.js 22.12 or later.
-
-```bash
-cd zawgyi-rl-platformer
-npm install
-npm run dev
+```text
+.
+├── README.md
+├── AGENTS.md
+├── .gitignore
+├── .vscode/
+└── zawgyi-rl-platformer/
+    ├── README.md
+    ├── AGENTS.md
+    ├── PROJECT_CONTEXT.md
+    ├── godot-game/
+    ├── ai-training/
+    ├── legacy-web/
+    └── builds/             Local exports
 ```
 
-Open the local address printed by Vite.
-
-[Project documentation](PROJECT_CONTEXT.md) covers the controls, architecture,
-reinforcement learning, offline training, and product requirements.
+Start with the game's README for setup and commands. The
+[Zawgyi project context](zawgyi-rl-platformer/PROJECT_CONTEXT.md) covers
+architecture, evaluation and historical results. New games belong in sibling
+directories with their own instructions.
