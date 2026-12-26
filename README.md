@@ -1,12 +1,19 @@
-# Reinforcement Learning Research by Nathan
+# Zawgyi: Quest for the Philosopher's Stone
 
-## Zawgyi: Quest for the Philosopher's Stone
+An educational browser platformer inspired by Burmese mythology. Guide Zawgyi,
+a Burmese alchemist, across Himavanta Forest to find the Philosopher's Stone.
+Humans and AI agents play the same level. The game supports English and Burmese.
 
-A browser-based reinforcement learning platformer set in Himavanta Forest.
-Play as the Burmese alchemist Zawgyi, watch a saved policy, or train independent
-Q-learning and DQN agents on the same deterministic level.
+## Game modes
 
-### Run
+- **Human Play.** Use the keyboard to run and jump across three gaps.
+- **Watch AI.** See how a saved policy plays, or try the random baseline for comparison.
+- **Train AI.** Train independent Q-learning or deep Q-network (DQN) agents.
+  Track how often they reach the goal and how quickly they finish.
+
+## Quick start
+
+Use Node.js 22.12 or later.
 
 ```bash
 cd zawgyi-rl-platformer
@@ -14,39 +21,7 @@ npm install
 npm run dev
 ```
 
-### Modes
+Open the local address printed by Vite.
 
-- **Human Play:** keyboard movement, jumping, pause/resume, restart, and outcomes.
-- **Watch AI:** opens a successful Best policy when available. You can select
-  another saved policy or the random baseline. Success or failure stays visible
-  until Restart.
-- **Train AI:** train 1, 2, 4, or 8 independent Q-learning or DQN agents with an
-  adjustable step budget. Each agent evaluates every 100 episodes and at the
-  budget limit. Headless mode keeps statistics and charts visible.
-
-The interface supports English and Burmese Unicode. The game uses supplied
-character, forest, platform, stone, and emblem PNG assets.
-
-### Offline DQN training
-
-Train one DQN agent from the terminal with Python and NumPy. The trainer saves
-Final and any successful Best directly to SQLite. Both appear in the Watch AI
-dropdown on localhost. [Offline setup and command](zawgyi-rl-platformer/README.md#offline-dqn-training)
-
-### Documentation
-
-- [Application setup, controls, architecture, and storage](zawgyi-rl-platformer/README.md)
-- [Product requirements](zawgyi-rl-platformer/README-requirements.md)
-- [How reinforcement learning works](zawgyi-rl-platformer/README-rl.md)
-
-### Development
-
-Run commands inside `zawgyi-rl-platformer`:
-
-```bash
-npm run format
-npm run test:run
-npm run lint
-npm run typecheck
-npm run build
-```
+[Project documentation](PROJECT_CONTEXT.md) covers the controls, architecture,
+reinforcement learning, offline training, and product requirements.
