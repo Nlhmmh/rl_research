@@ -22,7 +22,6 @@ var modal: ColorRect
 var dialog_name := ""
 var resume_after_picker := false
 var from_pause := false
-@onready var gameplay_aspect := get_window().content_scale_aspect
 var music: Menu.Choice
 var meter: ProgressBar
 var percent: Label
@@ -188,7 +187,7 @@ func _music() -> void:
 
 
 func play(ai: bool) -> void:
-	get_window().content_scale_aspect = gameplay_aspect
+	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	_clear_screen()
 	watching = ai
 	env.timed = ai

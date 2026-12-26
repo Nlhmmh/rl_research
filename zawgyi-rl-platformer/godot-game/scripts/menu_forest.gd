@@ -36,6 +36,12 @@ func build(ui: Fantasy) -> void:
 	size = ART
 	ui.add_child(self)
 	ui.move_child(self, 0)
+	# Opaque backdrop matching the artwork's average tone: the screen
+	# fade-in must reveal this, never the black clear colour beneath.
+	var backing := ColorRect.new()
+	backing.color = Color("92977e")
+	backing.mouse_filter = MOUSE_FILTER_IGNORE
+	ui.pin(self, backing, PRESET_FULL_RECT)
 	var art := TextureRect.new()
 	art.texture = preload("res://assets/backgrounds/menu-background-1920x1080.png")
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -50,7 +56,6 @@ func build(ui: Fantasy) -> void:
 	light.material = lighting
 	light.mouse_filter = MOUSE_FILTER_IGNORE
 	ui.pin(self, light, PRESET_FULL_RECT)
-	ui.appear(self, 0.0, 0.7)
 	ui.appear(light, 0.1, 0.8)
 	var fit := func() -> void:
 		var cover := maxf(ui.size.x / ART.x, ui.size.y / ART.y)

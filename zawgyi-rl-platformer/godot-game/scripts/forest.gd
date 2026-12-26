@@ -11,6 +11,7 @@ const FEET := [476, 477, 478, 478, 450, 441, 439, 440]
 @onready var hero: AnimatedSprite2D = $Zawgyi
 @onready var stone: AnimatedSprite2D = $Stone
 @onready var camera: Camera2D = $Camera
+var view := Vector2(960, Sim.HEIGHT)
 
 
 func clip(
@@ -39,9 +40,15 @@ func clip(
 
 
 func _ready() -> void:
-	camera.limit_right = int(Sim.WIDTH)
-	camera.limit_bottom = int(Sim.HEIGHT)
 	$Canopy/Trees.scale = Vector2(Sim.WIDTH, Sim.HEIGHT) / $Canopy/Trees.texture.get_size()
+	# Views wider than the level expose the backdrop edges; tile copies
+	# on both sides so the forest continues instead of showing clear colour.
+	for side: float in [-Sim.WIDTH, Sim.WIDTH]:
+		var extra: Sprite2D = $Canopy/Trees.duplicate()
+		extra.position = Vector2(side, 0)
+		$Canopy.add_child(extra)
+	get_viewport().size_changed.connect(fit)
+	fit()
 	for segment: Array in Sim.GROUND:
 		var tile := Sprite2D.new()
 		tile.texture = GRASS
@@ -67,13 +74,27 @@ func _ready() -> void:
 	hero.frame_changed.connect(align_feet)
 
 
+func fit(vp := Vector2.ZERO) -> void:
+	# Anchor the visible height to the level so the floor and jump arcs are
+	# never cropped; wider windows simply show more of the level sideways.
+	if vp.x <= 0.0:
+		vp = get_viewport_rect().size
+	if vp.x <= 0.0 or vp.y <= 0.0:
+		return
+	camera.zoom = Vector2.ONE * (vp.y / Sim.HEIGHT)
+	view = vp / camera.zoom.x
+
+
 func align_feet() -> void:
 	if hero.animation == &"lose":
 		hero.offset.y = 256 - FEET[hero.frame]
 
 
 func render(env: Sim) -> void:
-	camera.position.x = clampf(env.x, 480, Sim.WIDTH - 480)
+	var half := view.x * 0.5
+	camera.position.x = (
+		Sim.WIDTH * 0.5 if view.x >= Sim.WIDTH else clampf(env.x, half, Sim.WIDTH - half)
+	)
 	hero.position = Vector2(env.x, minf(env.y, Sim.HEIGHT - 12))
 	hero.flip_h = env.vx < 0
 	stone.visible = env.reason != "Goal"

@@ -1,4 +1,5 @@
 .godot/
+android/
 build/
 .DS_Store
 policies/*.json
