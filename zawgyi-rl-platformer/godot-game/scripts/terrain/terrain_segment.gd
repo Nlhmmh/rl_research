@@ -18,7 +18,7 @@ extends Node2D
 const SURFACE_REGION := Rect2(54, 145, 2063, 449)
 const SURFACE_OFFSET_Y := -217.0
 const SURFACE_SRC_W := 2063.0
-const OVERLAP_PX := 16.0
+const OVERLAP_PX := 30.0
 
 static func _foundation(index: int) -> Texture2D:
 	var path := "res://assets/terrain/cliffs/foundations/foundation-%d.png" % index
