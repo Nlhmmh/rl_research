@@ -18,7 +18,7 @@ preset_windows := Windows Desktop
 preset_linux := Linux
 PRESET := $(preset_$(PLATFORM))
 
-.PHONY: help setup check-godot run train build pack apk a check-platform
+.PHONY: help setup check-godot run train build pack apk a w check-platform
 help:
 	@printf '%s\n' \
 	  'make setup    Import Godot assets and install Python training dependencies' \
@@ -29,6 +29,7 @@ help:
 	  'make build PLATFORM=macos    Choose web (default), android, ios, macos, windows or linux' \
 	  'make apk      Build the Android APK to builds/Android/Zawgyi.apk (requires 4.8 templates + Android SDK/JDK)' \
 	  'make a        Install + launch on a connected phone, else boot the emulator, build and install' \
+	  'make w        Build the Web export and serve builds/Web on http://localhost:8000' \
 	  'make pack     Create a resource ZIP without a platform executable' \
 	  'Override GODOT and PYTHON with executable paths if needed.'
 
@@ -75,3 +76,14 @@ apk: check-godot
 .PHONY: a
 a:
 	@sh tools/run-android.sh
+
+# Build the single-threaded Web export, then serve it. Godot web exports
+# must be served over HTTP (not file://) and require COOP/COEP headers
+# only for threaded builds; this preset is single-threaded.
+WEB_PORT ?= 8000
+w: check-godot
+	@mkdir -p builds/Web
+	"$(GODOT)" --headless --path godot-game --export-release Web
+	@test -f builds/Web/index.html
+	@printf '\nZawgyi (Web) at http://localhost:$(WEB_PORT)/ — Ctrl+C to stop\n\n'
+	cd builds/Web && $(PYTHON) -m http.server $(WEB_PORT)
