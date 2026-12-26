@@ -11,7 +11,9 @@ const Fx = preload("res://scripts/fx_config.gd")
 const HERO = preload("res://assets/characters/zawgyi/spritesheet.png")
 const VICTORY = preload("res://assets/characters/zawgyi/zawgyi_victory.png")
 const DEFEAT = preload("res://assets/characters/zawgyi/defeat_nimation.png")
+const FALL_DEATH := preload("res://assets/characters/zawgyi/fall_death.png")
 const TerrainRendererC = preload("res://scripts/terrain/terrain_renderer.gd")
+const Tx = preload("res://scripts/fx_textures.gd")
 const STONE = preload("res://assets/objects/philosopher-stone.png")
 const EDGES := [0, 249, 497, 743, 989, 1238, 1478, 1715, 1950, 2172]
 const FEET := [476, 477, 478, 478, 450, 441, 439, 440]
@@ -27,6 +29,25 @@ const FALLS_X := [148.0, 1290.0]
 const FALLS_RANGE := 420.0
 const SFX_PLAYERS := ["Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "Land", "Footstep", "Skid", "Fall", "Timeout", "FallingWhistle", "GapCleared", "EpisodeStart"]
 const LOOP_PLAYERS := ["WaterfallLoop", "BirdsLoop", "StoneHumLoop"]
+# Dedicated falling-death presentation timings (presentation only).
+# Phase A: intro (frames 01-02) for 0..0.2 s.
+# Phase B: loop (frames 03-06) for 0.2..0.5 s.
+# Phase C: fade out for 0.5..0.7 s.
+# Phase D: game-over staging for 0.7..0.9 s (dialog follows).
+# Total is 0.9 s so the result dialog is not held up by the sequence.
+# The background itself is never faded/dimmed; only the camera
+# shake below affects the view.
+const FALL_INTRO_END := 0.2
+const FALL_LOOP_END := 0.5
+const FALL_HIDE_END := 0.7
+const FALL_TOTAL := 0.9
+# Background shake synced with the start of the fall: a decaying
+# camera-offset oscillation over the first part of the descent.
+const FALL_SHAKE_DURATION := 0.45
+const FALL_SHAKE_AMP := 3.0
+# Small body tilt applied from phase B (degrees).
+const FALL_TILT := 8.0
+const MAGIC := Color("FFD98A")
 
 @onready var hero: AnimatedSprite2D = $Zawgyi
 @onready var stone: AnimatedSprite2D = $Stone
@@ -57,6 +78,16 @@ var _episode_started := false
 var _effects_db := 0.0
 var terrain: TerrainRenderer
 
+# Ravine falling-death presentation state (presentation only).
+var _fall_death_active := false
+var _fall_death_time := 0.0
+var _fall_death_y := 0.0
+var _fall_death_vy := 0.0
+var _fall_death_tilt := 0.0
+var _fall_death_trail: CPUParticles2D
+var _fall_death_backup := {}
+var _fall_death_sfx_played := false
+
 func clip(sprite: AnimatedSprite2D, name_id: String, image: Texture2D, first: int, count: int, fps: float, loop := true) -> void:
 	var frames := sprite.sprite_frames
 	frames.add_animation(name_id)
@@ -71,6 +102,26 @@ func clip(sprite: AnimatedSprite2D, name_id: String, image: Texture2D, first: in
 		else:
 			var corner := Vector2(i % 4, floori(i / 4.0)) * size
 			part.region = Rect2(corner.round(), (corner + size).round() - corner.round())
+		frames.add_frame(name_id, part)
+
+func clip_fall_death_row(sprite: AnimatedSprite2D) -> void:
+	# fall_death.png is one horizontal row of six equal frames.
+	# "fall_death_intro" takes frames 01-02 (loop off, 10 FPS).
+	# "fall_death_loop" takes frames 03-06 (loop on, 10 FPS).
+	_register_death_frames(sprite.sprite_frames, "fall_death_intro", 0, 2, 10.0, false)
+	_register_death_frames(sprite.sprite_frames, "fall_death_loop", 2, 4, 10.0, true)
+
+func _register_death_frames(frames: SpriteFrames, name_id: String, first: int, count: int, fps: float, loop: bool) -> void:
+	var tex_size: Vector2 = FALL_DEATH.get_size()
+	var cell_w: float = tex_size.x / 6.0
+	var cell_h: float = tex_size.y
+	frames.add_animation(name_id)
+	frames.set_animation_speed(name_id, fps)
+	frames.set_animation_loop(name_id, loop)
+	for i in range(count):
+		var part := AtlasTexture.new()
+		part.atlas = FALL_DEATH
+		part.region = Rect2((first + i) * cell_w, 0.0, cell_w, cell_h)
 		frames.add_frame(name_id, part)
 
 func _ready() -> void:
@@ -106,7 +157,12 @@ func _ready() -> void:
 	clip(hero, "fall", HERO, 7, 1, 6)
 	clip(hero, "win", VICTORY, 0, 8, 6, false)
 	clip(hero, "lose", DEFEAT, 0, 8, 8, false)
+	# Dedicated falling-death animations: intro plays frames 01-02
+	# once (2 frames at 10 FPS = 200 ms); the loop plays frames
+	# 03-06 and repeats continuously.
+	clip_fall_death_row(hero)
 	hero.frame_changed.connect(align_feet)
+	_build_fall_death_fx()
 	for name_id in LOOP_PLAYERS:
 		(_sfx(name_id).stream as AudioStreamMP3).loop = true
 	apply_effects(effects_tier, reduced_motion)
@@ -191,10 +247,191 @@ func _fog_reset() -> void:
 	hero_fx.call("reset_effects")
 	camera.zoom = Vector2.ONE * (get_viewport_rect().size.y / Sim.HEIGHT) if get_viewport_rect().size.y > 0 else camera.zoom
 
+# --- dedicated ravine falling-death presentation -------------------------
+# Presentation-only state. The simulator has already terminated at the
+# same step as before; this timeline never touches simulation state.
+# Camera note: the camera keeps its current position during the
+# sequence. The terrain artwork already extends below the visible
+# range, so a downward camera move would expose empty space below
+# the terrain instead of the falling character.
+
+func _build_fall_death_fx() -> void:
+	# Golden magical trail that trails behind Zawgyi while he descends.
+	# Modeled on the existing hero_fx/ambience particle systems.
+	var trail := CPUParticles2D.new()
+	trail.name = "FallDeathTrail"
+	trail.amount = 10
+	trail.lifetime = 0.5
+	trail.direction = Vector2(0.0, -1.0)
+	trail.spread = 10.0
+	trail.gravity = Vector2.ZERO
+	trail.initial_velocity_min = 0.0
+	trail.initial_velocity_max = 6.0
+	trail.scale_amount_min = 0.5
+	trail.scale_amount_max = 0.8
+	trail.texture = Tx.spark()
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.25, 0.75, 1.0])
+	# Golden warm highlights with occasional tiny amber particles.
+	var c0 := MAGIC
+	c0.a = 0.0
+	var c1 := MAGIC
+	c1.a = 0.9
+	var c2 := Color("FFB35C")
+	var c3 := MAGIC
+	c3.a = 0.0
+	ramp.colors = PackedColorArray([c0, c1, c2, c3])
+	trail.color_ramp = ramp
+	trail.color = MAGIC
+	trail.emitting = false
+	add_child(trail)
+	_fall_death_trail = trail
+
+func death_cause(reason: String) -> String:
+	# Presentation-level death-cause mapping. The simulator decides
+	# the cause; this mapping only selects the visual presentation.
+	if reason == "Fall":
+		return "ravine"
+	if reason == "Goal":
+		return "success"
+	return "ground"
+
+func fall_death_in_progress() -> bool:
+	return _fall_death_active
+
+func _begin_fall_death(env: Sim) -> void:
+	if _fall_death_active:
+		# Repeated death events must not restart the cinematic.
+		return
+	# Accelerated playback or Reduced motion: skip the cinematic
+	# (batch evaluation / reduced motion never show it).
+	if playback_speed != 1 or reduced_motion:
+		return
+	# Backup the hero transform so restart/cancel can restore it.
+	_fall_death_backup = {
+		"position": hero.position,
+		"rotation": hero.rotation,
+		"scale": hero.scale,
+		"offset": hero.offset,
+		"flip_h": hero.flip_h,
+		"visible": hero.visible,
+		"modulate": Color(hero.modulate.r, hero.modulate.g, hero.modulate.b, hero.modulate.a),
+		"node_position": position,
+	}
+	_fall_death_active = true
+	_fall_death_time = 0.0
+	# Continue the fall from the current visual position with the last
+	# simulation vertical velocity (presentation only).
+	_fall_death_y = hero.position.y
+	_fall_death_vy = env.vy
+	# The fall-death frames match the upright character scale/offset.
+	hero.scale = Vector2.ONE * 82 / 444
+	hero.offset = Vector2(0, -196)
+	hero.rotation = 0.0
+	hero.modulate.a = 1.0
+	hero.visible = true
+	hero.play("fall_death_intro")
+	if _can_play():
+		_play_sfx("FallingWhistle")
+		# zawgyi_fall.mp3 (the "Fall" player): the ravine-death sound.
+		_play_sfx("Fall")
+
+func cancel_fall_death() -> void:
+	# Safe to call at any time (also after the sequence completed):
+	# clears the shake/trail/sounds and restores the hero if needed.
+	var was_active := _fall_death_active
+	_fall_death_active = false
+	if _fall_death_trail:
+		_fall_death_trail.emitting = false
+		if _fall_death_trail.has_method("stop_emitting"):
+			_fall_death_trail.stop_emitting()
+	if camera:
+		camera.offset = Vector2.ZERO
+	for name_id in ["FallingWhistle", "VictorySparkle", "Fall"]:
+		if has_node(name_id):
+			_sfx(name_id).stop()
+	if was_active and is_instance_valid(hero) and not _fall_death_backup.is_empty():
+		hero.visible = _fall_death_backup.visible
+		hero.position = _fall_death_backup.position
+		hero.rotation = _fall_death_backup.rotation
+		hero.scale = _fall_death_backup.scale
+		hero.offset = _fall_death_backup.offset
+		hero.flip_h = _fall_death_backup.flip_h
+		hero.modulate = _fall_death_backup.modulate
+	if _fall_death_backup.has("node_position"):
+		position = _fall_death_backup.node_position
+	_fall_death_backup = {}
+
+func _reset_fall_death_visual() -> void:
+	if camera:
+		camera.offset = Vector2.ZERO
+	_fall_death_backup = {}
+	hero.visible = true
+	hero.rotation = 0.0
+	hero.modulate.a = 1.0
+	hero.play("idle")
+
+func _update_fall_death(delta: float) -> void:
+	var t := _fall_death_time
+	# Visual downward movement: continue the fall with the simulation
+	# gravity; no teleportation, the movement is a continuation.
+	# It stops once the sequence has hidden the character (phase C end).
+	if t < FALL_HIDE_END:
+		_fall_death_y += _fall_death_vy * delta + 0.5 * 900.0 * delta * delta
+		hero.position = Vector2(hero.position.x, maxf(_fall_death_y, 0.0))
+	# Animation selection: intro plays frames 01-02 once, then the
+	# loop plays frames 03-06 and repeats. Avoid re-calling play().
+	var want_anim := "fall_death_intro" if t < FALL_INTRO_END else "fall_death_loop"
+	if hero.animation != want_anim:
+		hero.play(want_anim)
+	# Small body tilt: ramps to FALL_TILT during phase B and settles
+	# back to 0 once the sequence enters phase C.
+	var tilt_target := 0.0
+	if t >= FALL_INTRO_END and t < FALL_LOOP_END:
+		tilt_target = FALL_TILT
+	if tilt_target != _fall_death_tilt:
+		_fall_death_tilt = move_toward(_fall_death_tilt, tilt_target, minf(1.0, delta * 30.0))
+	hero.rotation = _fall_death_tilt * PI / 180.0
+	# Background shake synced with the fall start: decaying camera
+	# offset oscillation while the descent begins, settling to zero
+	# well before the dialog. Applied via camera.offset (like the
+	# landing shake), so the whole world view shakes together.
+	if t < FALL_SHAKE_DURATION:
+		var decay := 1.0 - t / FALL_SHAKE_DURATION
+		decay *= decay
+		camera.offset = Vector2(
+			FALL_SHAKE_AMP * 0.6 * decay * sin(t * 47.0),
+			FALL_SHAKE_AMP * decay * sin(t * 59.0))
+	elif t < FALL_HIDE_END:
+		camera.offset = Vector2.ZERO
+	# Golden trail: on during phase B only, off afterwards.
+	_fall_death_trail.emitting = t >= FALL_INTRO_END and t < FALL_LOOP_END
+	# Phase C: gradual opacity fade and trail reduction.
+	if t >= FALL_LOOP_END:
+		var fade := clampf((t - FALL_LOOP_END) / (FALL_HIDE_END - FALL_LOOP_END), 0.0, 1.0)
+		hero.modulate.a = 1.0 - fade
+	if t >= FALL_HIDE_END:
+		hero.visible = false
+		hero.modulate.a = 0.0
+	# Subtle magical disappearance sound during the fade (synced
+	# with the hero disappearing, not after it).
+	if t >= 0.6 and not _fall_death_sfx_played:
+		_fall_death_sfx_played = true
+		if _can_play():
+			_play_sfx("VictorySparkle")
+	# No background fade/dim and no forest-node lift: the background
+	# only shakes (camera.offset above). The hero stays hidden
+	# (phase C hid it) until the next episode reset.
+	if t >= FALL_TOTAL:
+		_fall_death_active = false
+
 func _process(delta: float) -> void:
 	if _land_offset != 0.0:
 		_land_offset = move_toward(_land_offset, 0.0, delta * 40.0)
 		camera.offset.y = _land_offset
+	if _fall_death_active:
+		_fall_death_time += delta
+		_update_fall_death(delta)
 	if not _intro_active and not reduced_motion:
 		# Stone bob is visual only; the AnimatedSprite keeps its shine loop.
 		var bob := sin(Time.get_ticks_msec() / 1000.0 * 1.4) * 3.0
@@ -216,8 +453,9 @@ func render(env: Sim) -> void:
 		Sim.WIDTH * 0.5 if view.x >= Sim.WIDTH
 		else clampf(env.x + _look, half, Sim.WIDTH - half))
 	camera.position.y = CAMERA_Y if _intro_active else CAMERA_Y
-	hero.position = Vector2(env.x, minf(env.y, Sim.HEIGHT - 12))
-	hero.flip_h = env.vx < 0
+	if not _fall_death_active:
+		hero.position = Vector2(env.x, minf(env.y, Sim.HEIGHT - 12))
+		hero.flip_h = env.vx < 0
 	stone.visible = env.reason != "Goal"
 	stone_fx.visible = env.reason != "Goal"
 	if env.steps == 0:
@@ -227,10 +465,16 @@ func render(env: Sim) -> void:
 			_sfx(name_id).stop()
 		_episode_started = false
 		_fog_reset()
+		_reset_fall_death_visual()
 		_start_loops(env.x)
 	# --- character presentation ---
 	var terminal := env.is_terminal()
-	if env.reason == "Goal":
+	if _fall_death_active:
+		# The falling-death presentation owns the hero; idle, running,
+		# jumping, normal falling and the ground collapse animation
+		# must not override it.
+		pass
+	elif env.reason == "Goal":
 		hero.scale = Vector2.ONE * 82 / 362
 		hero.offset = Vector2(60, -156)
 		hero.play("win")
@@ -244,16 +488,19 @@ func render(env: Sim) -> void:
 				$VictorySparkle.play()
 				$VictoryFanfare.play()
 	elif terminal:
-		hero.scale = Vector2.ONE * 82 / 512
-		hero.play("lose")
-		align_feet()
-		if not _celebrated:
-			_celebrated = true
-			hero_fx.call("burst", true, 0.8)
-			if env.reason == "Fall":
-				_play_sfx("Fall")
-			elif env.reason == "Timeout":
-				_play_sfx("Timeout")
+		if death_cause(env.reason) == "ravine":
+			# Ravine death: dedicated falling-death presentation.
+			# The lying-down collapse animation must not play.
+			_begin_fall_death(env)
+		else:
+			hero.scale = Vector2.ONE * 82 / 512
+			hero.play("lose")
+			align_feet()
+			if not _celebrated:
+				_celebrated = true
+				hero_fx.call("burst", true, 0.8)
+				if env.reason == "Timeout":
+					_play_sfx("Timeout")
 	else:
 		hero.scale = Vector2.ONE * 82 / 444
 		hero.offset = Vector2(0, -196)

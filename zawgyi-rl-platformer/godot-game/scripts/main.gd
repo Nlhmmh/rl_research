@@ -151,6 +151,7 @@ func _clear_screen() -> void:
 	modal = null
 	dialog_name = ""
 	tab = ""
+	toggle = null
 	tabs.clear()
 	collapsed = false
 	screen.appear(screen, 0.0, 0.28)
@@ -479,6 +480,8 @@ func _reset_episode(start: bool) -> void:
 		forest.call("apply_effects", _effects_tier(), screen.reduced)
 		if start and not screen.reduced and DisplayServer.get_name() != "headless":
 			_begin_intro()
+	if forest and forest.has_method("cancel_fall_death"):
+		forest.call("cancel_fall_death")
 	if collapsed:
 		_collapse()
 	controls.clear()
@@ -624,6 +627,11 @@ func _identity(data: Dictionary) -> String:
 
 
 func _refresh() -> void:
+	# The HUD nodes used below (toggle, percent, meter, ...) only
+	# exist during play. After _clear_screen() (Menu) they are freed
+	# or nulled, so never touch them without a live toggle button.
+	if not is_instance_valid(toggle):
+		return
 	last_refresh = env.steps
 	var state := "Running" if running else ("Paused" if started else "Ready")
 	if env.is_terminal():
@@ -667,12 +675,40 @@ func _refresh() -> void:
 			var recorded := _scores(int(best.steps), best.reward) if best else []
 			for i in 3:
 				live[i + 2].text = recorded[i] if best else tr("Unavailable")
-	if env.is_terminal() and not dialog_name:
+	if env.is_terminal() and not dialog_name and not _fall_death_pending():
 		_result()
+
+
+func is_ravine_death() -> bool:
+	# Mirrors the presentation-level death-cause mapping in forest.gd.
+	return env.is_terminal() and env.reason == "Fall"
+
+func _fall_death_pending() -> bool:
+	# True while the ravine death presentation is still running.
+	# The result dialog must wait for it to finish (or be skipped).
+	if not is_ravine_death():
+		return false
+	if not forest or not forest.has_method("fall_death_in_progress"):
+		return false
+	return forest.call("fall_death_in_progress")
 
 
 func _physics_process(_delta: float) -> void:
 	if not running or suspended or not intro_done:
+		# After a terminal episode the simulation stops, but the
+		# ravine-death presentation may still be running. Keep the
+		# refresh loop alive so the result dialog waits for the
+		# presentation to finish (or is safely skipped). Requires a
+		# live forest: in Menu state (forest freed, env still
+		# terminal-Fall) there is nothing to poll and the HUD is gone.
+		if suspended or not forest or not is_ravine_death():
+			return
+		if not dialog_name:
+			if not _fall_death_pending():
+				# Presentation finished (or was safely skipped).
+				_refresh()
+			elif env.steps - last_refresh >= 12 or last_refresh == 0:
+				_refresh()
 		return
 	for i in range(speed if watching else 1):
 		env.step(policy.choose(env.observe()) if watching else controls.action())
@@ -681,6 +717,8 @@ func _physics_process(_delta: float) -> void:
 			tab = ""
 			if watching:
 				inspector.hide()
+			controls.clear()
+			_reset_pads()
 			_audio()
 			break
 	forest.render(env)
@@ -1252,9 +1290,16 @@ func _scores(count: int, total: float) -> Array:
 func _result() -> void:
 	var won := env.reason == "Goal"
 	var body := _dialog("Result", 414 if watching else 328, Fantasy.DARK if won else Color("211a14fa"))
-	var sprite: AnimatedSprite2D = forest.get_node("Stone" if won else "Zawgyi")
-	var image := sprite.sprite_frames.get_frame_texture("shine" if won else "lose", 4 if won else 7)
-	screen.jewel(body, image, 58, won)
+	if won:
+		var sprite: AnimatedSprite2D = forest.get_node("Stone")
+		var image := sprite.sprite_frames.get_frame_texture("shine", 4)
+		screen.jewel(body, image, 58, true)
+	else:
+		# Death (ravine fall or timeout): Zawgyi's died animation
+		# frame in the dialog, as before.
+		var sprite: AnimatedSprite2D = forest.get_node("Zawgyi")
+		var image := sprite.sprite_frames.get_frame_texture("lose", 7)
+		screen.jewel(body, image, 58, false)
 	result = screen.label(body, "Quest complete!" if won else "Journey interrupted", 21, Fantasy.GOLD if won else Fantasy.LOSS)
 	if not won or not watching:
 		var message := "Stone found" if won else ("You fell into a gap." if env.reason == "Fall" else "Time ran out.")

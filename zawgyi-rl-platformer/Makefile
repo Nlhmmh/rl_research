@@ -22,7 +22,7 @@ PRESET := $(preset_$(PLATFORM))
 help:
 	@printf '%s\n' \
 	  'make setup    Import Godot assets and install Python training dependencies' \
-	  'make run      Launch Zawgyi (Godot 4.8 only, no Python needed)' \
+	  'make run      Launch Zawgyi fullscreen (Godot 4.8 only, no Python needed)' \
 	  'make train    Train Q-learning for 3000 steps with seed 11 and save charts' \
 	  'make train ALGORITHM=dqn STEPS=100000 AGENTS=2 SEED=11' \
 	  'make build    Export a release build to builds/ (requires 4.8 templates)' \
@@ -48,7 +48,7 @@ $(VENV)/.ready: ai-training/requirements.txt
 
 run: check-godot
 	@test -f godot-game/.godot/uid_cache.bin || "$(GODOT)" --headless --path godot-game --import
-	"$(GODOT)" --path godot-game $(RUN_ARGS)
+	"$(GODOT)" --path godot-game --fullscreen $(RUN_ARGS)
 
 train: check-godot $(VENV)/.ready
 	"$(PY)" ai-training/train.py --algorithm "$(ALGORITHM)" --steps "$(STEPS)" \
