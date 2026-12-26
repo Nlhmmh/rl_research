@@ -5,20 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Zawgyi: Quest for the Philosopher's Stone</title>
   <meta name="description" content="Cross three gaps in Himavanta Forest in your browser, or watch a trained agent attempt the level.">
+  <link rel="icon" type="image/png" href="./alchemist-emblem.png">
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 2rem 1rem; background: #101820; color: #f4f1e6; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; text-align: center; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 2rem 1rem; background: radial-gradient(ellipse at center, #17332a 0%, #0c211b 70%); color: #f2e5cc; font-family: Georgia, 'Times New Roman', serif; text-align: center; }
     main { max-width: 36rem; }
-    h1 { font-size: clamp(1.8rem, 5vw, 2.6rem); margin: 0 0 .5rem; line-height: 1.15; }
-    p { color: #c9c2ab; line-height: 1.55; margin: 0 0 1.75rem; }
-    a.play { display: inline-block; padding: .85rem 2.25rem; border-radius: 999px; background: #d4a017; color: #171204; font-weight: 700; font-size: 1.05rem; text-decoration: none; }
-    a.play:hover, a.play:focus-visible { background: #e8b91f; }
-    .note { margin-top: 1.25rem; font-size: .85rem; color: #8a8574; }
+    img.emblem { width: min(28vh, 180px); height: auto; margin-bottom: 1.25rem; }
+    h1 { font-size: clamp(1.8rem, 5vw, 2.6rem); margin: 0 0 .5rem; line-height: 1.15; color: #e8c987; font-weight: 600; }
+    p { color: #bdb69d; line-height: 1.55; margin: 0 0 1.75rem; font-style: italic; }
+    a.play { display: inline-block; padding: .85rem 2.25rem; border-radius: 999px; border: 1px solid #b58c46; background: linear-gradient(90deg, #b58c46, #e8c987); color: #171204; font-weight: 700; font-size: 1.05rem; text-decoration: none; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    a.play:hover, a.play:focus-visible { background: linear-gradient(90deg, #e8c987, #b58c46); }
+    .note { margin-top: 1.25rem; font-size: .85rem; color: #8a8574; font-style: normal; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
   </style>
 </head>
 <body>
   <main>
+    <img class="emblem" src="./alchemist-emblem.png" alt="">
     <h1>Zawgyi: Quest for the Philosopher's Stone</h1>
     <p>Guide a Burmese alchemist across three gaps in Himavanta Forest &mdash; or switch to Watch AI and see a trained agent attempt the same level.</p>
     <a class="play" href="./zawgyi/">Play in your browser</a>
