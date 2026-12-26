@@ -398,6 +398,93 @@ CLI paths resolve from the caller's current directory.
 - Documentation changes should be separate from code changes. Do not commit,
   push or rewrite history unless explicitly asked.
 
+## Update: 2026-12-27 — Waterfall parallax fix, asset cleanup, raw_assets organization
+
+This section was appended on 2026-12-27 without removing any earlier content.
+Where it differs from older sections (for example `raw_assets/` paths and unused
+game assets), this dated update and the code win; older text is kept as
+historical record.
+
+### Waterfall overlay alignment (presentation only)
+
+- Root cause: `forest_ambience.gd` previously placed waterfall particles at
+  world-space coordinates (`FALLS := [Vector2(150, 352), Vector2(1075, 330)]`)
+  measured from the retired flattened backdrop with `z_index = 2`. Under the
+  multi-layer parallax scene, `Waterfall1` landed in mid-air over the gap
+  between the third and fourth platforms (`x = 1050..1125`).
+- Fix:
+  - Added `ForestNear/WaterfallLayer` (`Node2D`) in `scenes/forest.tscn`
+    (`scroll_scale = Vector2(0.78, 1)`), matching the `MountainsFar/FlockLayer`
+    pattern so waterfall effects move with `forest-near.png` and draw behind
+    platforms and characters.
+  - Updated `FALLS` in `scripts/forest_ambience.gd` to
+    `[Vector2(148, 378), Vector2(1290, 278)]` (measured on `forest-near.png`
+    scaled from `2172x724` to `1550x540`), attached each root to
+    `ForestNear/WaterfallLayer` with `z_index = 0` (fallback to `Ambience`),
+    and adjusted base mist/splash offsets from `34/36` to `62/64` px to sit at
+    the bottom of each drop.
+  - Synced `FALLS_X` in `scripts/forest.gd` to `[148.0, 1290.0]` for proximity
+    audio.
+
+### Grounded terrain system and `godot-game/assets/` cleanup
+
+- Active platform rendering uses `scripts/terrain/terrain_renderer.gd` with the
+  four complete platform sprites under `godot-game/assets/terrain/platforms/`
+  (`platform-01-forest-entrance.png` through `platform-04-alchemist-sanctuary.png`),
+  plus active decor sprites (`fern-fronds.png`, `grass-flowers.png`,
+  `moss-garden.png`, `vines-left.png`, `vines-mid.png`, `vines-right.png`).
+  `scripts/terrain/terrain_segment.gd` remains in the repo as legacy code and
+  dynamically references moved cliff/foundation assets, though nothing
+  instantiates it.
+- Audited all assets in `godot-game/assets/` against static and dynamic
+  references (`ui/icons/*.svg`, `ui/buttons/*.png`, font OFL licenses kept).
+  Moved 34 unused files out to `raw_assets/`, removed 33 orphaned `.import`
+  sidecars, and pruned 8 empty subdirectories (`terrain/atmosphere`, `cliffs`,
+  `cliffs/foundations`, `roots`, `sheet`, `structures`, `surfaces`,
+  `vegetation`).
+- Current `godot-game/assets/` contains 77 active asset files (excluding
+  `.import`): `audio/` (16), `backgrounds/` (9), `branding/` (1),
+  `characters/` (3), `creatures/` (4: `flock-frame-0..3.png`), `fonts/` (6,
+  incl. OFL licenses), `objects/` (1), `terrain/` (10), `ui/` (27).
+
+### Reorganized `raw_assets/` (49 files, kebab-case)
+
+- `raw_assets/audio/` (1): unused `zawgyi_fall.m4a` (replaced by `.mp3`).
+- `raw_assets/backgrounds/` (1): retired flattened `himavanta-forest.png`.
+- `raw_assets/creatures/` (9): `flock-teal-flight-sequence.png` (moved from
+  `terrain/`), `flock-flight-sequence.png`, `songbird-flight-sequence.png`,
+  `songbird-flap-animation.png`, `songbird-frame-0..3.png`,
+  `teal-gold-songbird-flight.png`. (The songbird remains reserved and is not
+  spawned as ambient wildlife.)
+- `raw_assets/foliage/` (4): `fern-fronds.webp`, `forest-grass-flowers.webp`,
+  `hanging-vines.webp`, `moss-garden.webp`.
+- `raw_assets/terrain/` (34): renamed source sheets
+  (`himavanta-forest-asset-sheet.png`, `ledge-cliffside.png`,
+  `meadow-terrain-strip.png`, `mossy-rocky-cliff-tile.png`), `platforms/`
+  (`platform-01..04.png`), and `unused/` (26 retired terrain sprites preserving
+  their original subfolder layout).
+- Updated the 4 source filename references in `tools/process_terrain_assets.py`
+  to match the renamed terrain sheets.
+
+### Discrepancies and notes
+
+- `scripts/forest.gd` has a pre-existing local edit changing `hero.offset` from
+  `Vector2(0, -222)` to `Vector2(0, -196)`.
+- `VISUAL_OVERHAUL.md` still reflects the pre-reorganization asset notes and
+  pre-fix waterfall coordinates.
+
+### Verification status recorded by this update
+
+- Godot 4.8 headless `--import` completed cleanly with no missing-resource
+  errors after moving unused assets.
+- `godot-game/tests/game.gd` passed (`Game checks passed`, with the
+  pre-existing exit warning of 2 leaked `CanvasItem` RIDs / 2 `ObjectDB`
+  instances).
+- `tools/process_terrain_assets.py` compiled cleanly and all 4 referenced
+  terrain sheet paths exist (export script was not re-run).
+- Not verified visually: in-game waterfall alignment while scrolling, audio
+  proximity fade near both cascades, and device layouts.
+
 ## Preserved browser baseline
 
 Everything below describes the legacy implementation, its original product
