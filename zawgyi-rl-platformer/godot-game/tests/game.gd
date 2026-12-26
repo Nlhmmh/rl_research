@@ -38,10 +38,17 @@ func run() -> void:
 	assert(game.dialog_name == "Paused")
 	game._settings()
 	assert(game.dialog_name == "Settings")
+	await process_frame
+	await process_frame
+	check_dialog(game, 0.80)
+	var sliders: Array[Node] = game.modal.find_children("*", "HSlider", true, false)
+	assert(sliders.size() == 2)
+	sliders[0].value = 73
 	game._music()
 	var saved := ConfigFile.new()
 	assert(saved.load(game.settings_path) == OK)
 	assert(not saved.get_value("game", "music"))
+	assert(is_equal_approx(saved.get_value("game", "volume"), 0.73))
 	game._back()
 	assert(game.dialog_name == "Paused" and not game.running)
 	game._back()
@@ -86,6 +93,9 @@ func run() -> void:
 	game._collapse()
 	game._policies()
 	assert(not game.running)
+	await process_frame
+	await process_frame
+	check_dialog(game, 0.85)
 	game._paste()
 	game._import_text("{}")
 	assert(game.dialog_name == "Error")
@@ -106,12 +116,20 @@ func run() -> void:
 	for tab in ["Decision", "History", "Details"]:
 		game.show_tab(tab)
 		assert(game.detail.text.length() > 0)
+		await process_frame
+		assert(not game.inspector.get_global_rect().intersects(game.dock.get_global_rect()))
+		assert(game.inspector.get_global_rect().encloses(game.panel.get_global_rect()))
+	assert(game.metrics[1].text == str(game.env.steps))
 	for i in range(301):
 		game._physics_process(0)
 	assert(game.result.visible)
 	var final_steps: int = game.env.steps
 	var window: Node = game.modal
 	game._final_details()
+	assert(game.metrics[1].text == str(final_steps))
+	assert(game.metrics[2].text == "%.2f" % game.env.total)
+	game.show_tab("Decision")
+	game.show_tab("History")
 	game._back()
 	game._physics_process(0)
 	assert(game.modal == window and game.env.steps == final_steps)
@@ -163,3 +181,12 @@ func check_import(game: Node) -> void:
 	assert(files.size() == 1)
 	DirAccess.remove_absolute(path.path_join(files[0]))
 	DirAccess.remove_absolute(path)
+
+
+func check_dialog(game: Node, fraction: float) -> void:
+	var frame: Control = game.modal.get_child(0).get_child(0)
+	assert(frame.size.y <= ceil(game.screen.safe.size.y * fraction))
+	assert(game.screen.safe.get_global_rect().encloses(frame.get_global_rect()))
+	var scroll: ScrollContainer = frame.find_children("*", "ScrollContainer", true, false)[0]
+	assert(frame.get_global_rect().encloses(scroll.get_global_rect()))
+	assert(not scroll.is_ancestor_of(game.footer))

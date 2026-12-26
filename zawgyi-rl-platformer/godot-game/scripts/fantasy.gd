@@ -1,13 +1,13 @@
 extends Control
 
 const FONT = preload("res://assets/fonts/Myanmar.ttf")
-const GOLD := Color("f5d38a")
-const IVORY := Color("f5e5bd")
+const GOLD := Color("e8c987")
+const IVORY := Color("f2e5cc")
 const MUTED := Color("bdb69d")
-const DARK := Color("081c17f7")
-const FOREST := Color("102b23e6")
-const EDGE := Color("d9ad56")
-const SUCCESS := Color("75b798")
+const DARK := Color("0c211bfa")
+const FOREST := Color("17332aed")
+const EDGE := Color("b58c46")
+const SUCCESS := Color("85c9a1")
 const LOSS := Color("d66b60")
 const GAP := 8
 const QUICK := 0.11
@@ -19,32 +19,56 @@ var safe := Control.new()
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	theme = Theme.new()
-	theme.default_font = FONT
-	theme.default_font_size = 16
+	# Keep the full shaped line, balancing the extra descent of Myanmar.ttf.
+	var face := FontVariation.new()
+	face.base_font = FONT
+	face.spacing_top = 1 if TranslationServer.get_locale() == "my" else 0
+	face.spacing_bottom = -4
+	theme.default_font = face
+	theme.default_font_size = 15
 	theme.set_color("font_color", "Label", IVORY)
-	theme.set_constant("line_spacing", "Label", 3)
+	theme.set_constant("line_spacing", "Label", 0)
 	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
 		var fill := FOREST
-		var edge := Color("ac8447")
+		var edge := Color("48543d")
 		match state:
 			"hover":
 				fill = Color("415337")
 				edge = GOLD
 			"pressed":
-				fill = Color("8e242b")
+				fill = Color("8b2029")
 			"disabled":
 				fill = Color("211a14")
 				edge = MUTED
 			"focus":
 				fill = Color.TRANSPARENT
 				edge = GOLD
-		var style := box(fill, edge, 5)
+		var style := box(fill, edge, 3, 3)
 		if state == "focus":
 			style.set_border_width_all(2)
 		theme.set_stylebox(state, "Button", style)
 	theme.set_color("font_color", "Button", IVORY)
 	theme.set_color("font_hover_color", "Button", GOLD)
 	theme.set_color("font_disabled_color", "Button", MUTED)
+	theme.set_stylebox("panel", "TooltipPanel", box(DARK, EDGE, 6))
+	theme.set_color("font_color", "TooltipLabel", IVORY)
+	theme.set_stylebox("slider", "HSlider", box(Color("061611"), Color("48543d"), 2))
+	for state: String in ["grabber_area", "grabber_area_highlight"]:
+		theme.set_stylebox(state, "HSlider", box(EDGE, GOLD, 2))
+	var knob := GradientTexture2D.new()
+	knob.width = 18
+	knob.height = 18
+	knob.fill = GradientTexture2D.FILL_RADIAL
+	knob.fill_from = Vector2(0.5, 0.5)
+	knob.fill_to = Vector2(1, 0.5)
+	knob.gradient = Gradient.new()
+	knob.gradient.offsets = PackedFloat32Array([0, 0.65, 0.84, 1])
+	knob.gradient.colors = PackedColorArray([IVORY, GOLD, EDGE, Color.TRANSPARENT])
+	for state: String in ["grabber", "grabber_highlight"]:
+		theme.set_icon(state, "HSlider", knob)
+	theme.set_stylebox("scroll", "VScrollBar", box(DARK, DARK, 4))
+	for state: String in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		theme.set_stylebox(state, "VScrollBar", box(EDGE, EDGE, 3))
 	add_child(safe)
 	resized.connect(layout)
 	get_viewport().size_changed.connect(layout)
@@ -69,7 +93,7 @@ func box(fill: Color, edge := EDGE, pad := GAP, radius := 5) -> StyleBoxFlat:
 	style.set_content_margin_all(pad)
 	style.set_corner_radius_all(radius)
 	if fill.a > 0.8:
-		style.shadow_size = 4
+		style.shadow_size = 2
 		style.shadow_offset = Vector2(0, 2)
 		style.shadow_color = Color("050e0b66")
 	return style
@@ -105,8 +129,8 @@ func label(parent: Control, content: String, pts := 16, color := IVORY, wrap := 
 	item.add_theme_font_size_override("font_size", pts)
 	item.add_theme_color_override("font_color", color)
 	item.add_theme_color_override("font_shadow_color", Color("030e0b"))
-	item.add_theme_constant_override("shadow_offset_y", 2)
-	item.add_theme_constant_override("outline_size", 4)
+	item.add_theme_constant_override("shadow_offset_y", 1)
+	item.add_theme_constant_override("outline_size", 0)
 	item.add_theme_color_override("font_outline_color", Color("081c17cf"))
 	if wrap:
 		item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -118,6 +142,7 @@ func label(parent: Control, content: String, pts := 16, color := IVORY, wrap := 
 func icon(item: Button, key: String, hint := "") -> void:
 	item.set_meta("glyph", key)
 	item.set_meta("hint_key", hint if hint else key)
+	item.add_theme_constant_override("icon_max_width", 19)
 	item.icon = load("res://assets/ui/icons/%s.svg" % key)
 	item.tooltip_text = tr(hint if hint else key)
 	item.accessibility_name = item.tooltip_text
@@ -133,32 +158,91 @@ func translate_icons() -> void:
 
 func button(parent: Control, title: String, callback: Callable, glyph := "", art := "") -> Button:
 	var item := Button.new()
-	item.text = title
-	item.custom_minimum_size = Vector2(48, 46)
-	if glyph:
-		icon(item, glyph, title)
+	item.size_flags_vertical = SIZE_SHRINK_CENTER
+	item.custom_minimum_size = Vector2(40, 40)
+	if DisplayServer.is_touchscreen_available():
+		item.custom_minimum_size = Vector2(46, 46)
+	if glyph and title:
+		# One measured group, so the icon cannot drift to the edge of a wide button.
+		var group := stack(item, true, 6)
+		group.mouse_filter = MOUSE_FILTER_IGNORE
+		pin(item, group, PRESET_FULL_RECT)
+		var symbol := TextureRect.new()
+		symbol.texture = load("res://assets/ui/icons/%s.svg" % glyph)
+		symbol.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		symbol.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		symbol.custom_minimum_size.x = 18
+		symbol.mouse_filter = MOUSE_FILTER_IGNORE
+		group.add_child(symbol)
+		label(group, title, 15)
+		item.accessibility_name = tr(title)
+		var measure := func() -> void:
+			item.custom_minimum_size.x = group.get_combined_minimum_size().x + 24
+		group.minimum_size_changed.connect(measure)
+		measure.call()
+	else:
+		item.text = title
+		if glyph:
+			icon(item, glyph)
 	if art:
-		item.custom_minimum_size = Vector2(350, 54)
+		# All six images share an 816 x 126 canvas and a centered face.
+		item.custom_minimum_size = Vector2(272, 42) if not DisplayServer.is_touchscreen_available() else Vector2(298, 46)
 		item.size_flags_horizontal = SIZE_SHRINK_CENTER
-		for state: String in ["normal", "hover", "pressed"]:
+		for state: String in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
 			var style := StyleBoxTexture.new()
-			style.texture = load("res://assets/ui/buttons/button-%s-%s.png" % [art, state])
+			var variant := "pressed" if state == "hover_pressed" else ("normal" if state == "disabled" else state)
+			style.texture = load("res://assets/ui/buttons/button-%s-%s.png" % [art, variant])
 			style.set_content_margin_all(0)
+			style.content_margin_top = 2
+			if state == "disabled":
+				style.modulate_color = MUTED
 			item.add_theme_stylebox_override(state, style)
+		item.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		item.focus_entered.connect(func() -> void: item.self_modulate = Color(1.22, 1.18, 1.08))
+		item.focus_exited.connect(func() -> void: item.self_modulate = Color.WHITE)
 		if art == "secondary":
 			for state: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
 				item.add_theme_color_override(state, Color("381909"))
-		item.add_theme_font_size_override("font_size", 19)
-		item.add_theme_constant_override("outline_size", 5)
-		item.add_theme_color_override("font_outline_color", Color("331804") if art == "primary" else Color("f5d38a"))
+		item.add_theme_font_size_override("font_size", 16 if TranslationServer.get_locale() == "my" else 17)
 	if callback.is_valid():
 		item.pressed.connect(callback)
-	item.button_down.connect(feedback.bind(item, 0.94))
+	item.button_down.connect(feedback.bind(item, 0.97))
 	item.button_up.connect(feedback.bind(item, 1.0))
-	item.mouse_entered.connect(feedback.bind(item, 1.025))
+	item.mouse_entered.connect(feedback.bind(item, 1.01))
 	item.mouse_exited.connect(feedback.bind(item, 1.0))
 	parent.add_child(item)
 	return item
+
+
+func light(item: Button, menu_row := false) -> Button:
+	item.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	item.add_theme_stylebox_override("hover", box(Color("38533d99"), Color.TRANSPARENT, 0))
+	if menu_row:
+		var group: HBoxContainer = item.get_child(0)
+		group.alignment = BoxContainer.ALIGNMENT_BEGIN
+		group.offset_left = 12
+		group.offset_right = -12
+		var spacer := Control.new()
+		spacer.mouse_filter = MOUSE_FILTER_IGNORE
+		spacer.size_flags_horizontal = SIZE_EXPAND_FILL
+		group.add_child(spacer)
+		label(group, "›", 16, EDGE)
+	return item
+
+
+func metric_grid(parent: Control, keys: Array, values: Array) -> Array[Label]:
+	var grid := GridContainer.new()
+	grid.columns = mini(keys.size(), 3)
+	grid.add_theme_constant_override("v_separation", 4)
+	parent.add_child(grid)
+	grid.resized.connect(func() -> void: grid.columns = mini(keys.size(), 2 if grid.size.x < 310 else 3))
+	var numbers: Array[Label] = []
+	for i in keys.size():
+		var cell := stack(grid, false, -4)
+		cell.size_flags_horizontal = SIZE_EXPAND_FILL
+		numbers.append(label(cell, str(values[i]), 19, GOLD))
+		label(cell, keys[i], 13, MUTED, true)
+	return numbers
 
 
 func motion(node: Control, key: String, property: String, target: Variant, duration := FADE, delay := 0.0) -> void:
@@ -179,21 +263,37 @@ func feedback(item: Button, factor: float) -> void:
 	motion(item, "press", "scale", Vector2.ONE * factor, QUICK)
 
 
-func appear(item: Control, delay := 0.0) -> void:
+func appear(item: Control, delay := 0.0, duration := FADE) -> void:
 	item.modulate.a = 0
-	motion(item, "fade", "modulate:a", 1.0, FADE, delay)
+	motion(item, "fade", "modulate:a", 1.0, duration, delay)
 
 
 func meter(parent: Control, width: float) -> ProgressBar:
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(width, 8)
+	bar.custom_minimum_size = Vector2(width, 5)
 	bar.size_flags_vertical = SIZE_SHRINK_CENTER
 	bar.show_percentage = false
 	bar.step = 0.01
-	bar.add_theme_stylebox_override("background", box(DARK, EDGE, 0))
+	bar.add_theme_stylebox_override("background", box(DARK, Color("48543d"), 0))
 	bar.add_theme_stylebox_override("fill", box(EDGE, GOLD, 0))
 	parent.add_child(bar)
 	return bar
+
+
+func aura(parent: Control, tint: Color, dimensions: Vector2) -> TextureRect:
+	var glow := TextureRect.new()
+	var gradient := GradientTexture2D.new()
+	gradient.fill = GradientTexture2D.FILL_RADIAL
+	gradient.fill_from = Vector2(0.5, 0.5)
+	gradient.fill_to = Vector2(1, 0.5)
+	gradient.gradient = Gradient.new()
+	gradient.gradient.colors = PackedColorArray([tint, Color(tint, 0)])
+	glow.texture = gradient
+	glow.mouse_filter = MOUSE_FILTER_IGNORE
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.custom_minimum_size = dimensions
+	pin(parent, glow, PRESET_CENTER)
+	return glow
 
 
 func jewel(parent: Control, texture: Texture2D, height: float, shine: bool) -> void:
@@ -201,28 +301,23 @@ func jewel(parent: Control, texture: Texture2D, height: float, shine: bool) -> v
 	slot.custom_minimum_size.y = height
 	parent.add_child(slot)
 	if shine:
-		var halo := TextureRect.new()
-		var gradient := GradientTexture2D.new()
-		gradient.fill = GradientTexture2D.FILL_RADIAL
-		gradient.fill_from = Vector2(0.5, 0.5)
-		gradient.fill_to = Vector2(1, 0.5)
-		gradient.gradient = Gradient.new()
-		gradient.gradient.colors = PackedColorArray([Color("ffc44e99"), Color("ffc44e00")])
-		halo.texture = gradient
-		halo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pin(slot, halo, PRESET_FULL_RECT)
+		var halo := aura(slot, Color("ffc44e99"), Vector2.ONE * height * 1.28)
+		if not reduced:
+			var pulse := halo.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+			pulse.tween_property(halo, "modulate:a", 0.55, 1.6)
+			pulse.tween_property(halo, "modulate:a", 1.0, 1.6)
 		if not reduced:
 			var dust := CPUParticles2D.new()
-			dust.amount = 14
-			dust.lifetime = 2.4
+			dust.amount = 9
+			dust.lifetime = 1.5
 			dust.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-			dust.emission_rect_extents = Vector2(height, height * 0.3)
-			dust.gravity = Vector2(0, -18)
+			dust.emission_rect_extents = Vector2(height * 0.65, height * 0.3)
+			dust.gravity = Vector2(0, -10)
 			dust.color = GOLD
 			dust.scale_amount_min = 1
 			dust.scale_amount_max = 3
 			slot.add_child(dust)
-			slot.resized.connect(func() -> void: dust.position = slot.size * 0.55)
+			slot.resized.connect(func() -> void: dust.position = slot.size * 0.5)
 	var art := TextureRect.new()
 	art.texture = texture
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -239,6 +334,6 @@ func ornament(frame: Control) -> void:
 		for y in [-1, 1]:
 			var corner := Vector2(0 if x == 1 else frame.size.x, 0 if y == 1 else frame.size.y)
 			var points := PackedVector2Array()
-			for point: Vector2 in [Vector2(32, 5), Vector2(12, 5), Vector2(5, 12), Vector2(5, 5), Vector2(12, 12), Vector2(5, 12), Vector2(5, 32)]:
+			for point: Vector2 in [Vector2(23, 5), Vector2(12, 5), Vector2(5, 12), Vector2(5, 5), Vector2(12, 12), Vector2(5, 12), Vector2(5, 23)]:
 				points.append(corner + point * Vector2(x, y))
-			frame.draw_polyline(points, GOLD, 1.5)
+			frame.draw_polyline(points, EDGE, 1.0)

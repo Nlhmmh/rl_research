@@ -1,6 +1,18 @@
 extends RefCounted
 
 const MY := {
+	"Training history": "လေ့ကျင့်မှုမှတ်တမ်း",
+	"AI Inspector": "AI အသေးစိတ်",
+	"Overview": "အနှစ်ချုပ်",
+	"ESC to resume": "ဆက်ကစားရန် ESC ကိုနှိပ်ပါ",
+	"Compatible": "အသုံးပြုနိုင်သည်",
+	"Steps": "ခြေလှမ်း",
+	"Goal distance": "ပန်းတိုင်အကွာ",
+	"Gaps crossed": "ကျော်ပြီးချောက်",
+	"Current reward": "ယခုဆုမှတ်",
+	"Total reward": "စုစုပေါင်းဆုမှတ်",
+	"Completion time": "ကြာချိန်",
+	"Select AI Agent": "AI မော်ဒယ်ရွေးရန်",
 	"Leave this episode?": "ကစားပွဲမှ ထွက်မလား။",
 	"Current progress will be lost.": "လက်ရှိကစားပွဲကို နောက်မှ ဆက်ကစား၍ မရပါ။",
 	"Cancel": "မထွက်တော့ပါ",

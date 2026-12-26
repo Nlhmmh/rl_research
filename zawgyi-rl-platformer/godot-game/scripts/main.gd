@@ -30,6 +30,7 @@ var reward: Label
 var action_name: Label
 var dock: PanelContainer
 var inspector: PanelContainer
+var inspector_close: Button
 var graph: Control
 var selected := 0
 var collapsed := false
@@ -42,6 +43,11 @@ var speed_button: Button
 var status: Label
 var result: Label
 var result_window: ColorRect
+var footer: BoxContainer
+var readings: BoxContainer
+var overview: BoxContainer
+var metrics: Array[Label]
+var live: Array[Label]
 var panel: ScrollContainer
 var detail: Label
 var tab := ""
@@ -107,6 +113,7 @@ func _clear_screen() -> void:
 	controls.clear()
 	controls.regions.clear()
 	if forest:
+		forest.get_node("Pickup").stop()
 		forest.queue_free()
 		forest = null
 	if screen:
@@ -123,7 +130,7 @@ func _clear_screen() -> void:
 	tab = ""
 	tabs.clear()
 	collapsed = false
-	screen.appear(screen)
+	screen.appear(screen, 0.0, 0.28)
 
 
 func _group(preset: Control.LayoutPreset, horizontal := true, gap := Fantasy.GAP) -> BoxContainer:
@@ -143,20 +150,23 @@ func menu() -> void:
 	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	screen.pin(screen, background, Control.PRESET_FULL_RECT)
 	screen.move_child(background, 0)
-	var center := _group(Control.PRESET_CENTER, false, 5)
-	screen.jewel(center, preload("res://assets/branding/alchemist-emblem.png"), 164, true)
-	var title := screen.label(center, "ZAWGYI", 43, Fantasy.GOLD)
-	title.add_theme_constant_override("outline_size", 7)
+	var shade := screen.aura(hud, Color("06201aca"), Vector2(490, 256))
+	shade.position.y += 26
+	var center := _group(Control.PRESET_CENTER, false, 3)
+	screen.jewel(center, preload("res://assets/branding/alchemist-emblem.png"), 142, true)
+	var title := screen.label(center, "ZAWGYI", 38, Fantasy.GOLD)
+	title.add_theme_constant_override("outline_size", 2)
 	if TranslationServer.get_locale() == "en":
 		var display := SystemFont.new()
 		display.font_names = PackedStringArray(["Baskerville", "Georgia", "Times New Roman", "serif"])
 		display.font_weight = 700
 		display.fallbacks = [Fantasy.FONT]
 		title.add_theme_font_override("font", display)
-	screen.label(center, "Quest for the Philosopher's Stone", 20)
+	screen.label(center, "Quest for the Philosopher's Stone", 18)
 	screen.button(center, "Play Game", play.bind(false), "", "primary")
 	screen.button(center, "Watch AI", play.bind(true), "", "secondary")
-	var options := screen.button(center, "Settings", _settings, "Settings")
+	var options := screen.light(screen.button(center, "Settings", _settings, "Settings"))
+	options.add_theme_stylebox_override("normal", screen.box(Color("081c1788"), Color.TRANSPARENT, 0))
 	options.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for child: Control in center.get_children():
 		screen.appear(child, child.get_index() * 0.055)
@@ -178,11 +188,12 @@ func language() -> void:
 	if not forest:
 		menu()
 	else:
+		screen.theme.default_font.spacing_top = 1 if locale == "my" else 0
 		_refresh()
 	if watching:
 		speed_button.tooltip_text = tr("Playback speed")
 		if tab == "History":
-			detail.text = dashboard.history(policy.data)
+			_history()
 	if reopen:
 		_settings()
 
@@ -203,7 +214,10 @@ func play(ai: bool) -> void:
 	if ai:
 		_spectator()
 	else:
-		var level := _group(Control.PRESET_TOP_LEFT, false, 0)
+		var plaque := PanelContainer.new()
+		plaque.add_theme_stylebox_override("panel", screen.box(Color("081c1799"), Color.TRANSPARENT, 4))
+		screen.pin(hud, plaque, Control.PRESET_TOP_LEFT)
+		var level := screen.stack(plaque, false, -2)
 		screen.label(level, "LEVEL 01", 17, Fantasy.GOLD)
 		screen.label(level, "Himavanta Forest", 15)
 		_progress(_group(Control.PRESET_CENTER_TOP), 184)
@@ -240,11 +254,11 @@ func _touch() -> void:
 		var pad := Button.new()
 		pad.focus_mode = Control.FOCUS_NONE
 		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pad.custom_minimum_size = Vector2(78, 78)
+		pad.custom_minimum_size = Vector2(68, 68)
 		screen.icon(pad, {"move_left":"Left", "move_right":"Right", "leap":"Jump"}[key])
 		pad.toggle_mode = true
-		pad.add_theme_stylebox_override("normal", screen.box(Color("081c1799"), Fantasy.EDGE, 4, 39))
-		pad.add_theme_stylebox_override("pressed", screen.box(Color("8e242bda"), Fantasy.GOLD, 4, 39))
+		pad.add_theme_stylebox_override("normal", screen.box(Color("081c1799"), Fantasy.EDGE, 4, 34))
+		pad.add_theme_stylebox_override("pressed", screen.box(Color("8e242bda"), Fantasy.GOLD, 4, 34))
 		if key == "leap":
 			screen.pin(pads, pad, Control.PRESET_BOTTOM_RIGHT)
 		else:
@@ -255,10 +269,13 @@ func _touch() -> void:
 func _spectator() -> void:
 	var header := _group(Control.PRESET_TOP_LEFT)
 	screen.button(header, "", _policies, "Policies")
-	var info := screen.stack(header, false, 0)
+	var plaque := PanelContainer.new()
+	plaque.add_theme_stylebox_override("panel", screen.box(Color("081c17ad"), Color.TRANSPARENT, 4))
+	header.add_child(plaque)
+	var info := screen.stack(plaque, false, -3)
 	status = screen.label(info, "", 16, Fantasy.GOLD)
 	identity = screen.label(info, "", 14)
-	identity.custom_minimum_size.x = 320
+	identity.custom_minimum_size.x = 226
 	identity.clip_text = true
 	identity.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	for line: Label in [status, identity]:
@@ -268,9 +285,14 @@ func _spectator() -> void:
 	screen.icon(options, "Settings", "Game menu")
 	restore = screen.button(tools, "", _collapse, "Hide")
 	dock = PanelContainer.new()
-	dock.add_theme_stylebox_override("panel", screen.box(Fantasy.FOREST, Fantasy.EDGE, 5))
+	dock.add_theme_stylebox_override("panel", screen.box(Fantasy.FOREST, Color("48543d"), 3))
 	screen.pin(hud, dock, Control.PRESET_CENTER_BOTTOM)
-	var layout := screen.stack(dock, false, 1)
+	var layout := BoxContainer.new()
+	layout.add_theme_constant_override("separation", 4)
+	dock.add_child(layout)
+	var arrange := func() -> void: layout.vertical = hud.size.x < 760 or DisplayServer.is_touchscreen_available()
+	hud.resized.connect(arrange)
+	arrange.call()
 	var stats := screen.stack(layout, true, 6)
 	_progress(stats, 70)
 	steps = screen.label(stats, "", 14)
@@ -278,7 +300,7 @@ func _spectator() -> void:
 	action_name = screen.label(stats, "", 14, Fantasy.GOLD)
 	for item: Label in [steps, reward, action_name]:
 		item.custom_minimum_size.x = 100
-	var buttons := screen.stack(layout, true, 12)
+	var buttons := screen.stack(layout, true, 6)
 	screen.button(buttons, "", restart, "Restart")
 	toggle = screen.button(buttons, "", pause, "Start")
 	speed_button = screen.button(buttons, "", _cycle)
@@ -299,39 +321,74 @@ func _collapse() -> void:
 		if child != restore.get_parent():
 			child.visible = not collapsed and child != inspector
 	tab = ""
+	inspector.hide()
 	restore.get_parent().get_child(0).visible = not collapsed
 	screen.icon(restore, "Show" if collapsed else "Hide")
 
 
 func _build_inspector() -> void:
+	live.clear()
 	inspector = PanelContainer.new()
 	inspector.add_theme_stylebox_override("panel", screen.box(Fantasy.DARK))
-	screen.pin(hud, inspector, Control.PRESET_FULL_RECT)
-	if DisplayServer.is_touchscreen_available() or OS.has_feature("mobile"):
-		inspector.anchor_left = 0.12
-		inspector.anchor_right = 0.88
-		inspector.anchor_top = 0.12
-	else:
-		inspector.anchor_left = 0.56
-	inspector.offset_top = 58
-	inspector.offset_bottom = -108
-	var column := screen.stack(inspector, false)
+	var bounds := Control.new()
+	bounds.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.pin(hud, bounds, Control.PRESET_FULL_RECT)
+	bounds.clip_contents = true
+	bounds.name = "InspectorArea"
+	bounds.add_child(inspector)
+	inspector.minimum_size_changed.connect(_fit_inspector)
+	hud.resized.connect(_fit_inspector)
+	_fit_inspector()
+	var column := screen.stack(inspector, false, 4)
+	var header := _row(column, "AI Inspector")
+	inspector_close = screen.light(screen.button(header, "", _close_inspector, "Close"))
 	var row := screen.stack(column, true, 4)
 	for key: String in ["Details", "Decision", "History"]:
-		var item := screen.button(row, key, show_tab.bind(key), key)
+		var item := screen.button(row, "Overview" if key == "Details" else key, show_tab.bind(key))
+		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		item.add_theme_font_size_override("font_size", 14)
+		item.add_theme_color_override("font_disabled_color", Fantasy.GOLD)
+		item.add_theme_stylebox_override("disabled", screen.box(Fantasy.FOREST, Fantasy.EDGE, 2))
 		tabs[key] = item
-	screen.button(row, "", show_tab.bind(""), "Close")
 	panel = _scroll(column)
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var content := screen.stack(panel, false)
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	overview = screen.stack(content, false, 4)
+	metrics = screen.metric_grid(overview, ["Time", "Steps", "Total reward", "Furthest", "Gaps crossed", "Goal distance"], ["", "", "", "", "", ""])
+	for key: String in ["Progress", "Current reward"]:
+		live.append(screen.label(_row(overview, key), "", 14, Fantasy.GOLD))
+	_section(overview, "Recorded best")
+	for key: String in ["Completion time", "Steps", "Total reward"]:
+		live.append(screen.label(_row(overview, key), "", 14))
 	graph = preload("res://scripts/plot.gd").new()
 	content.add_child(graph)
 	detail = screen.label(content, "", 15, Fantasy.IVORY, true)
 	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	detail.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	readings = screen.stack(content, false, 1)
+	content.move_child(detail, 0)
 	inspector.hide()
+
+
+func _fit_inspector() -> void:
+	var area := screen.safe.size
+	var width := minf(area.x, 408)
+	if dialog_name == "Details":
+		inspector.size = Vector2(width, area.y * 0.80)
+		inspector.position = (area - inspector.size) / 2
+	else:
+		var compact := DisplayServer.is_touchscreen_available() or area.x < 760
+		var margin := 110 if compact else 64
+		inspector.size = Vector2(width, area.y - 64 - margin)
+		inspector.position = Vector2((area.x - width) / 2 if compact else area.x - width, 64)
+
+
+func _close_inspector() -> void:
+	if dialog_name == "Details":
+		_back()
+	else:
+		show_tab("")
 
 
 func _scroll(parent: Control) -> ScrollContainer:
@@ -360,7 +417,7 @@ func _reset_episode(start: bool) -> void:
 	controls.clear()
 	env.reset()
 	if not watching:
-		notice.text = "Journey begins" if controls.regions else "Move with A/D or arrows. Jump with Space, W or Up."
+		notice.text = "Journey begins" if controls.regions or DisplayServer.is_touchscreen_available() else "Move with A/D or arrows. Jump with Space, W or Up."
 		if notice.has_meta("hint"):
 			notice.get_meta("hint").kill()
 		notice.modulate.a = 1.0
@@ -398,13 +455,20 @@ func pause() -> void:
 
 func _pause_menu() -> void:
 	_stop()
-	var body := _dialog("Paused", 360)
-	screen.button(body, "Resume" if started else "Start", pause, "Start", "primary").grab_focus()
-	screen.button(body, "Restart", restart, "Restart")
+	var body := _dialog("Paused", 326 if DisplayServer.is_touchscreen_available() else 306)
+	screen.label(body, "Himavanta Forest", 14, Fantasy.MUTED)
+	var divider := ColorRect.new()
+	divider.color = Color("48543d")
+	divider.custom_minimum_size.y = 1
+	body.add_child(divider)
+	screen.button(body, "Resume" if started else "Start", pause, "", "primary").grab_focus()
+	screen.light(screen.button(body, "Restart", restart, "Restart"), true)
 	if watching:
-		screen.button(body, "Policies", _policies, "Policies")
-	screen.button(body, "Settings", _settings, "Settings")
-	screen.button(body, "Menu", _leave_game, "Menu")
+		screen.light(screen.button(body, "Policies", _policies, "Policies"), true)
+	screen.light(screen.button(body, "Settings", _settings, "Settings"), true)
+	screen.light(screen.button(body, "Menu", _leave_game, "Menu"), true)
+	if started and not DisplayServer.is_touchscreen_available() and not OS.has_feature("mobile"):
+		screen.label(body, "ESC to resume", 13, Fantasy.MUTED)
 
 
 func _leave_game() -> void:
@@ -431,19 +495,23 @@ func _cycle() -> void:
 
 
 func show_tab(key: String) -> void:
-	tab = "" if key == tab else key
+	if key and key == tab:
+		return
+	var opening := tab.is_empty()
+	tab = key
 	panel.scroll_vertical = 0
 	if tab:
+		_fit_inspector()
 		inspector.show()
-		inspector.offset_left = 42
-		screen.motion(inspector, "slide", "offset_left", 0.0)
-		screen.appear(inspector)
+		overview.visible = tab == "Details"
+		readings.visible = not overview.visible
+		if opening:
+			screen.appear(inspector)
+		screen.appear(panel, 0.0, 0.14)
 		if tab == "History":
-			detail.text = dashboard.history(policy.data)
-			graph.history(policy.data.get("rewards"))
+			_history()
 	else:
-		screen.motion(inspector, "slide", "offset_left", 42.0)
-		screen.motion(inspector, "fade", "modulate:a", 0.0)
+		screen.motion(inspector, "fade", "modulate:a", 0.0, Fantasy.QUICK)
 		if screen.reduced:
 			inspector.hide()
 		else:
@@ -451,10 +519,37 @@ func show_tab(key: String) -> void:
 	_refresh()
 
 
+func _history() -> void:
+	var data := policy.data
+	graph.history(data.get("rewards"))
+	detail.text = tr("Training history") + " · " + _identity(data) if data else tr("No history")
+	var rows := dashboard.history(data)
+	if data and not graph.visible:
+		rows.append([tr("Recent rewards"), tr("Unavailable")])
+	_readings(rows)
+
+
+func _readings(rows: Array) -> void:
+	# Reuse the same rows across tabs and live decision refreshes.
+	for i in maxi(readings.get_child_count(), rows.size()):
+		if i >= readings.get_child_count():
+			var line := _row(readings, "")
+			var value := screen.label(line, "", 14, Fantasy.IVORY, true)
+			value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			value.size_flags_stretch_ratio = 1.4
+			value.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		var row: BoxContainer = readings.get_child(i)
+		row.visible = i < rows.size()
+		if row.visible:
+			row.get_child(0).text = rows[i][0]
+			row.get_child(1).text = rows[i][1]
+			row.get_child(1).self_modulate = Fantasy.GOLD if tab == "Decision" and i == 0 else Color.WHITE
+
+
 func _identity(data: Dictionary) -> String:
 	if not data:
 		return tr("Random baseline")
-	return "%s · %s · %s" % [data.algorithm.to_upper(), tr(data.kind), data.name.get_slice(" · run-", 0)]
+	return "%s · %s · %s" % [("DQN" if data.algorithm == "dqn" else "Q-Learning"), tr(data.kind), data.name.get_slice(" · run-", 0)]
 
 
 func _refresh() -> void:
@@ -472,8 +567,8 @@ func _refresh() -> void:
 		status.text = "%s   ·   %s" % [tr("AI Spectator"), tr(state)]
 		identity.text = _identity(policy.data)
 		action_name.text = tr(Sim.ACTIONS[policy.action]) if policy.action >= 0 else "–"
-		steps.text = dashboard.metric("Step", env.steps)
-		reward.text = dashboard.metric("Total", "%.2f" % env.total)
+		steps.text = dashboard.metric("Steps", env.steps)
+		reward.text = dashboard.metric("Reward", "%.2f" % env.total)
 		if env.total != last_total:
 			reward.self_modulate = Fantasy.SUCCESS if env.total > last_total else Fantasy.LOSS
 			screen.motion(reward, "reward", "self_modulate", Color.WHITE, 0.18)
@@ -481,13 +576,22 @@ func _refresh() -> void:
 		for key: String in tabs:
 			tabs[key].disabled = key == tab
 		if tab == "Decision":
-			detail.text = dashboard.decision(policy)
+			detail.text = tr("Observation" if policy.observation else "Unavailable")
+			_readings(dashboard.decision(policy))
 			graph.decision(policy.values, policy.action)
 		elif tab == "Details":
 			graph.hide()
-			detail.text = "
-".join([status.text, percent.text, dashboard.summary(env, policy.data),
-				dashboard.metric("Reward", "%.2f" % env.reward)])
+			detail.text = tr(state) + " · " + identity.text
+			var scores := _scores(env.steps, env.total)
+			scores.append_array(["%.1f" % env.furthest, "%d / %d" % [env.gaps, Sim.GROUND.size() - 1], "%.1f" % maxf(0, Sim.GOAL - env.x)])
+			for i in metrics.size():
+				metrics[i].text = scores[i]
+			live[0].text = percent.text
+			live[1].text = "%.2f" % env.reward
+			var best: Variant = policy.data.get("best")
+			var recorded := _scores(int(best.steps), best.reward) if best else []
+			for i in 3:
+				live[i + 2].text = recorded[i] if best else tr("Unavailable")
 	if env.is_terminal() and not dialog_name:
 		_result()
 
@@ -500,6 +604,8 @@ func _physics_process(_delta: float) -> void:
 		if env.is_terminal():
 			running = false
 			tab = ""
+			if watching:
+				inspector.hide()
 			_audio()
 			break
 	forest.render(env)
@@ -547,11 +653,18 @@ func _pad_state() -> void:
 
 func _back() -> void:
 	if dialog_name == "Details":
+		tab = ""
+		inspector.hide()
+		inspector.reparent(hud.get_node("InspectorArea"), false)
 		modal.hide()
 		modal.queue_free()
 		modal = result_window
 		modal.show()
 		dialog_name = "Result"
+		_resize_modal()
+		var first := modal.find_next_valid_focus()
+		if first:
+			first.grab_focus()
 		return
 	match dialog_name:
 		"Leave this episode?":
@@ -637,8 +750,7 @@ func _paste() -> void:
 	field.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	body.add_child(field)
 	field.grab_focus()
-	screen.button(body, "Import", func() -> void: _import_text(field.text), "Import")
-	screen.button(body, "Close", _back, "Close")
+	screen.button(footer, "Import", func() -> void: _import_text(field.text), "Import")
 
 
 func _read_upload(_args: Array) -> void:
@@ -680,6 +792,8 @@ func _import_result(issue: String) -> void:
 
 func _exit_tree() -> void:
 	$Music.stop()
+	if is_instance_valid(forest):
+		forest.get_node("Pickup").stop()
 
 
 func _dismiss(animate := true) -> void:
@@ -712,91 +826,158 @@ func _dialog(key: String, width: float, fill := Fantasy.DARK) -> BoxContainer:
 	modal = ColorRect.new()
 	modal.color = Color("030e0b99")
 	screen.pin(screen, modal, Control.PRESET_FULL_RECT)
-	var scroll := _scroll(modal)
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_fit_dialog(scroll)
-	return _frame(scroll, width, fill, key)
+	var center := CenterContainer.new()
+	modal.add_child(center)
+	_resize_modal()
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", screen.box(fill, Fantasy.EDGE, 12, 3))
+	center.add_child(frame)
+	frame.draw.connect(screen.ornament.bind(frame))
+	var column := screen.stack(frame, false, 4)
+	if key != "Result":
+		var header := screen.stack(column, true, 4)
+		var heading := screen.label(header, "Select AI Agent" if key == "Policies" else key, 19, Fantasy.GOLD, true)
+		if key in ["Settings", "Policies", "Paste JSON"]:
+			heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			screen.light(screen.button(header, "", _back, "Close")).grab_focus()
+	var scroll := _scroll(column)
+	var body := screen.stack(scroll, false, 2 if key in ["Paused", "Result"] else 4)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer = screen.stack(column, true, 8)
+	var actions := footer
+	var fraction := 0.85 if key == "Policies" else 0.80
+	if key == "Paused" or (key == "Result" and not watching):
+		fraction = 0.68 if watching else 0.65
+	var fit := func() -> void:
+		frame.custom_minimum_size.x = minf(width, center.size.x)
+		var chrome := 24.0 + actions.get_combined_minimum_size().y + 8
+		if key != "Result":
+			chrome += column.get_child(0).get_combined_minimum_size().y
+		scroll.custom_minimum_size.y = minf(body.get_combined_minimum_size().y, maxf(0, center.size.y * fraction - chrome))
+		center.pivot_offset = center.size / 2
+	for part: Control in [body, actions, column.get_child(0)]:
+		part.minimum_size_changed.connect(fit)
+	center.resized.connect(fit)
+	fit.call()
+	screen.appear(modal)
+	if not screen.reduced:
+		center.scale = Vector2.ONE * 0.96
+		screen.motion(center, "enter", "scale", Vector2.ONE)
+	return body
 
 
 func _resize_modal() -> void:
 	if modal and modal.get_child_count():
-		_fit_dialog(modal.get_child(0))
-
-
-func _fit_dialog(scroll: ScrollContainer) -> void:
-	scroll.offset_left = screen.safe.position.x
-	scroll.offset_top = screen.safe.position.y
-	scroll.offset_right = screen.safe.get_rect().end.x - screen.size.x
-	scroll.offset_bottom = screen.safe.get_rect().end.y - screen.size.y
-
-
-func _frame(scroll: ScrollContainer, width: float, fill: Color, key: String) -> BoxContainer:
-	var center := CenterContainer.new()
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.add_child(center)
-	var frame := PanelContainer.new()
-	frame.custom_minimum_size.x = minf(width + 36, screen.safe.size.x - 20)
-	frame.add_theme_stylebox_override("panel", screen.box(fill, Fantasy.EDGE, 16))
-	center.add_child(frame)
-	frame.draw.connect(screen.ornament.bind(frame))
-	var body := screen.stack(frame, false, 3 if key == "Result" else Fantasy.GAP)
-	if key != "Result":
-		screen.label(body, key, 23, Fantasy.GOLD, true)
-	screen.appear(modal)
-	if not screen.reduced:
-		frame.scale = Vector2.ONE * 0.97
-		screen.motion(frame, "enter", "scale", Vector2.ONE)
-	return body
+		var center: Control = modal.get_child(0)
+		center.position = screen.safe.position
+		center.size = screen.safe.size
 
 
 func _settings() -> void:
-	var body := _dialog("Settings", 448)
-	screen.label(body, "Audio", 16, Fantasy.GOLD)
-	var audio := screen.stack(body, true)
-	var on: bool = settings.get_value("game", "music", true)
-	screen.button(audio, tr("Music") + " · " + tr("Yes" if on else "No"), _music, "Music")
-	_slider(audio, "volume", "Music volume")
-	screen.label(audio, "Sound", 14)
-	_slider(audio, "effects", "Sound")
-	var language_row := screen.stack(body, true)
-	screen.label(language_row, "Language", 16, Fantasy.GOLD)
-	screen.button(language_row, _language_name(), language, "Language")
-	screen.label(body, "Display", 16, Fantasy.GOLD)
-	var display := screen.stack(body, true)
-	var mobile := DisplayServer.is_touchscreen_available() or OS.has_feature("mobile")
-	_switch(display, "touch", "Touch controls", mobile)
-	_switch(display, "reduced", "Reduced motion", false)
+	var body := _dialog("Settings", 406)
+	_section(body, "Audio")
+	_slider(body, "volume", "Music")
+	_slider(body, "effects", "Sound")
+	var languages := _row(body, "Language")
+	for locale: String in ["en", "my"]:
+		var item := screen.button(languages, "English" if locale == "en" else "မြန်မာ", language)
+		item.custom_minimum_size.x = 80
+		item.toggle_mode = true
+		item.button_pressed = TranslationServer.get_locale() == locale
+		item.disabled = item.button_pressed
+		if item.disabled:
+			item.add_theme_stylebox_override("disabled", screen.box(Fantasy.FOREST, Fantasy.GOLD, 2))
+			item.add_theme_color_override("font_disabled_color", Fantasy.GOLD)
+	_section(body, "Display")
+	_switch(body, "touch", "Touch controls", DisplayServer.is_touchscreen_available() or OS.has_feature("mobile"))
+	_switch(body, "reduced", "Reduced motion", false)
 	if not OS.has_feature("mobile") and not OS.has_feature("web") and DisplayServer.get_name() != "headless":
-		screen.button(body, "Fullscreen", _fullscreen)
-	screen.button(body, "Close", _back, "Close").grab_focus()
+		_switch(body, "fullscreen", "Fullscreen", get_window().mode == Window.MODE_FULLSCREEN)
 
 
-func _slider(row: Control, key: String, hint: String) -> void:
+func _section(parent: Control, title: String) -> void:
+	var line := screen.stack(parent, true)
+	screen.label(line, title, 15, Fantasy.GOLD)
+	var rule := ColorRect.new()
+	rule.color = Color("48543d")
+	rule.custom_minimum_size.y = 1
+	rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(rule)
+
+
+func _row(parent: Control, title: String) -> BoxContainer:
+	var row := screen.stack(parent, true, 6)
+	var caption := screen.label(row, title, 14, Fantasy.IVORY, true)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	return row
+
+
+func _slider(parent: Control, key: String, hint: String) -> void:
+	var row := _row(parent, hint)
+	if key == "volume":
+		var mute := screen.light(screen.button(row, "", Callable(), "Music"))
+		var update := func() -> void:
+			screen.icon(mute, "Music" if settings.get_value("game", "music", true) else "Muted", "Music")
+		mute.pressed.connect(func() -> void:
+			_save("music", not settings.get_value("game", "music", true))
+			_audio()
+			update.call()
+		)
+		update.call()
 	var slider := HSlider.new()
 	slider.tooltip_text = tr(hint)
 	slider.accessibility_name = tr(hint)
-	slider.custom_minimum_size = Vector2(86, 44)
+	slider.custom_minimum_size = Vector2(146, 40)
 	slider.value = settings.get_value("game", key, 1.0) * 100
+	row.add_child(slider)
+	var value_label := screen.label(row, "%d%%" % slider.value, 14, Fantasy.GOLD)
+	value_label.custom_minimum_size.x = 46
+	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	slider.value_changed.connect(func(value: float) -> void:
+		value_label.text = "%d%%" % value
 		_save(key, value / 100)
 		_audio()
 	)
-	row.add_child(slider)
 
 
-func _switch(row: Control, key: String, title: String, fallback: bool) -> void:
-	var on: bool = settings.get_value("game", key, fallback)
-	var toggle_setting := func() -> void:
-		_save(key, not on)
-		if key == "reduced":
-			screen.reduced = not on
-			if not forest:
-				menu()
-		elif forest and not watching:
-			_touch()
-		_settings()
-	screen.button(row, tr(title) + " · " + tr("Yes" if on else "No"), toggle_setting)
+func _switch(parent: Control, key: String, title: String, fallback: bool) -> void:
+	var item := screen.light(screen.button(_row(parent, title), "", Callable()))
+	item.toggle_mode = true
+	item.accessibility_name = tr(title)
+	item.custom_minimum_size.x = 56
+	item.button_pressed = fallback if key == "fullscreen" else settings.get_value("game", key, fallback)
+	item.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+	var track := Panel.new()
+	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	track.custom_minimum_size = Vector2(48, 22)
+	screen.pin(item, track, Control.PRESET_CENTER)
+	var thumb := Panel.new()
+	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	thumb.size = Vector2(16, 16)
+	thumb.position.y = 3
+	thumb.add_theme_stylebox_override("panel", screen.box(Fantasy.IVORY, Fantasy.EDGE, 0, 8))
+	track.add_child(thumb)
+	var paint := func(on: bool) -> void:
+		track.add_theme_stylebox_override("panel", screen.box(Color("38644d") if on else Fantasy.DARK, Fantasy.EDGE, 0, 11))
+		screen.motion(thumb, "switch", "position:x", 29.0 if on else 3.0, Fantasy.QUICK)
+	thumb.position.x = 29 if item.button_pressed else 3
+	paint.call(item.button_pressed)
+	item.toggled.connect(func(on: bool) -> void:
+		if key == "fullscreen":
+			_fullscreen()
+		else:
+			_save(key, on)
+			if key == "reduced":
+				screen.reduced = on
+				if not forest:
+					menu()
+					_settings()
+					return
+			elif forest and not watching:
+				_touch()
+		paint.call(on)
+	)
 
 
 func _fullscreen() -> void:
@@ -809,40 +990,49 @@ func _policies() -> void:
 		from_pause = dialog_name == "Paused"
 		resume_after_picker = running
 		_stop()
-	var body := _dialog("Policies", 568)
-	var tools := screen.stack(body, true)
-	screen.button(tools, "Import", _open_file, "Import")
-	screen.button(tools, "Paste JSON", _paste)
-	screen.button(tools, "Close", _back, "Close").grab_focus()
+	var body := _dialog("Policies", 496)
+	screen.light(screen.button(footer, "Import", _open_file, "Import"))
+	screen.light(screen.button(footer, "Paste JSON", _paste))
 	var trained := false
-	for index in catalog.entries.size():
+	for offset in catalog.entries.size():
+		var index := (offset + 1) % catalog.entries.size()
 		var data: Dictionary = catalog.entries[index]
 		if catalog.issues[index]:
-			var invalid := screen.button(body, "Incompatible", _back)
-			invalid.disabled = true
-			screen.label(body, catalog.issues[index], 14, Fantasy.LOSS, true)
+			screen.label(body, tr("Incompatible") + " · " + catalog.issues[index], 14, Fantasy.LOSS, true)
 			continue
-		var row := screen.stack(body, true)
+		var active := index == selected
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", screen.box(Fantasy.FOREST if active else Color("102921"), Fantasy.GOLD if active else Color("48543d"), 6, 3))
+		body.add_child(card)
+		var block := screen.stack(card, false, 0)
+		var row := screen.stack(block, true, 4)
 		var nameplate := _identity(data)
-		if index == selected:
-			nameplate = tr("Selected") + " · " + nameplate
-		var choose := screen.button(row, nameplate, _choose.bind(index))
+		var choose := screen.light(screen.button(row, nameplate, _choose.bind(index)))
+		choose.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		choose.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		choose.clip_text = true
+		choose.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		choose.tooltip_text = nameplate
+		if active:
+			screen.label(row, "Selected", 13, Fantasy.GOLD)
+			screen.appear(card)
 		if not data:
 			continue
 		trained = true
-		var details := screen.label(body, "", 14, Fantasy.MUTED, true)
-		details.hide()
-		var expand := screen.button(row, "", Callable(), "Show")
+		var expand := screen.light(screen.button(row, "", Callable(), "Show"))
 		expand.toggle_mode = true
-		expand.toggled.connect(_expand_policy.bind(details, data, expand))
-		var caption := dashboard.metric("Agent", data.agent)
+		var caption := tr("Compatible")
 		if data.kind == "best" and data.evaluation.success:
-			caption = tr("Recommended") + " · " + caption
-		var evaluation := dashboard.result(data.get("evaluation"))
-		screen.label(body, caption + " · " + evaluation, 14, Fantasy.GOLD, true)
+			caption += " · " + tr("Recommended")
+		var evaluation: Dictionary = data.get("evaluation") if data.get("evaluation") else {}
+		caption += " · " + (tr("Success" if evaluation.success else "Failure") if evaluation else dashboard.metric("Evaluation", null))
+		screen.label(block, caption, 13, Fantasy.MUTED, true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if evaluation:
+			screen.metric_grid(block, ["Time", "Steps", "Reward"], _scores(int(evaluation.steps), evaluation.reward))
+		var details := screen.label(block, "", 13, Fantasy.MUTED, true)
+		details.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		details.hide()
+		expand.toggled.connect(_expand_policy.bind(details, data, expand))
 	if not trained:
 		screen.label(body, "No policies", 16, Fantasy.MUTED, true)
 
@@ -856,53 +1046,52 @@ func _choose(index: int) -> void:
 
 func _expand_policy(open: bool, details: Label, data: Dictionary, expand: Button) -> void:
 	details.visible = open
-	details.text = "%s\n%s · %s" % [data.name, dashboard.metric("Run", data.run), data.created]
+	details.text = "%s\n%s · %s" % [data.name, dashboard.metric("Agent", data.agent) + " · " + dashboard.metric("Run", data.run), data.created]
 	screen.icon(expand, "Hide" if open else "Show")
+
+
+func _scores(count: int, total: float) -> Array:
+	return ["%.2f s" % (count * Sim.DT), str(count), "%.2f" % total]
 
 
 func _result() -> void:
 	var won := env.reason == "Goal"
-	var body := _dialog("Result", 548 if watching else 372, Fantasy.DARK if won else Color("211a14fa"))
+	var body := _dialog("Result", 414 if watching else 328, Fantasy.DARK if won else Color("211a14fa"))
 	var sprite: AnimatedSprite2D = forest.get_node("Stone" if won else "Zawgyi")
 	var image := sprite.sprite_frames.get_frame_texture("shine" if won else "lose", 4 if won else 7)
-	screen.jewel(body, image, 68, won)
-	result = screen.label(body, "Quest complete!" if won else "Journey interrupted", 26, Fantasy.GOLD)
-	var message := "Stone found" if won else ("You fell into a gap." if env.reason == "Fall" else "Time ran out.")
-	screen.label(body, message, 16, Fantasy.IVORY, true)
-	var elapsed := "%.2f s" % (env.steps * Sim.DT)
-	screen.label(body, dashboard.metric("Time", elapsed) if won else dashboard.metric("Progress", percent.text), 21, Fantasy.GOLD)
+	screen.jewel(body, image, 58, won)
+	result = screen.label(body, "Quest complete!" if won else "Journey interrupted", 21, Fantasy.GOLD if won else Fantasy.LOSS)
+	if not won or not watching:
+		var message := "Stone found" if won else ("You fell into a gap." if env.reason == "Fall" else "Time ran out.")
+		screen.label(body, message, 14, Fantasy.IVORY, true)
+	var scores := _scores(env.steps, env.total)
 	if watching:
-		screen.label(body, _identity(policy.data), 16, Fantasy.GOLD, true)
-		var totals := [
-			dashboard.metric("Step", env.steps),
-			dashboard.metric("Total", "%.2f" % env.total),
-			dashboard.metric("Gaps", env.gaps)
-		]
+		screen.metric_grid(body, ["Time", "Steps", "Reward"], scores)
+		screen.label(body, _identity(policy.data), 14, Fantasy.MUTED, true)
 		if not won:
-			totals.append(dashboard.metric("Time", elapsed))
-		screen.label(body, "    ·    ".join(totals), 15, Fantasy.IVORY, true)
-		if policy.data.get("best"):
-			var best: Dictionary = policy.data.best
-			var comparison := "%s   %.2f s    ·    %s    ·    %s" % [
-				tr("Recorded best"), best.steps * Sim.DT, dashboard.metric("Step", int(best.steps)),
-				dashboard.metric("Total", "%.2f" % best.reward)]
-			screen.label(body, comparison, 14, Fantasy.MUTED, true)
-	screen.button(body, "Play again" if won else "Try again", restart, "", "primary").grab_focus()
-	var row := screen.stack(body, true)
-	screen.button(row, "Menu", menu, "Menu")
+			screen.label(body, dashboard.metric("Progress", percent.text), 14)
+	elif won:
+		screen.metric_grid(body, ["Completion time"], [scores[0]])
+	else:
+		screen.metric_grid(body, ["Progress", "Time"], [percent.text, scores[0]])
+	var actions := screen.stack(footer, false, 2)
+	screen.button(actions, "Play again" if won else "Try again", restart, "", "primary").grab_focus()
+	var row := screen.stack(actions, true)
+	screen.light(screen.button(row, "Menu", menu, "Menu"))
 	if watching:
-		screen.button(row, "Details", _final_details, "Details")
+		screen.light(screen.button(row, "Details", _final_details, "Details"))
 
 
 func _final_details() -> void:
 	result_window = modal
 	modal.hide()
-	modal = null
-	var body := _dialog("Details", 548)
-	screen.button(body, "Close", _back, "Close").grab_focus()
-	screen.label(body, dashboard.summary(env, policy.data), 15, Fantasy.IVORY, true)
-	screen.label(body, dashboard.metric("Reward", "%.2f" % env.reward), 15)
-	screen.label(body, "Decision", 18, Fantasy.GOLD)
-	screen.label(body, dashboard.decision(policy), 15, Fantasy.IVORY, true)
-	screen.label(body, "History", 18, Fantasy.GOLD)
-	screen.label(body, dashboard.history(policy.data), 15, Fantasy.IVORY, true)
+	dialog_name = "Details"
+	modal = ColorRect.new()
+	modal.color = Color("030e0b99")
+	screen.pin(screen, modal, Control.PRESET_FULL_RECT)
+	var area := Control.new()
+	modal.add_child(area)
+	_resize_modal()
+	inspector.reparent(area, false)
+	show_tab("Details")
+	inspector_close.grab_focus()

@@ -22,81 +22,57 @@ func result(data: Variant) -> String:
 	)
 
 
-func summary(env: Sim, p: Dictionary) -> String:
-	var lines := [
-		(
-			"%s     %s     %s"
-			% [
-				metric("Step", env.steps),
-				metric("Time", "%.2f s" % (env.steps * Sim.DT)),
-				metric("Total", "%.2f" % env.total)
-			]
-		),
-		(
-			"%s     %s     %s"
-			% [
-				metric("Furthest", env.furthest),
-				metric("Gaps", env.gaps),
-				metric("Remaining", maxf(0, Sim.GOAL - env.x))
-			]
-		)
-	]
-	if p.get("best"):
-		lines.append(metric("Recorded best", result(p.best)))
-	return "\n".join(lines)
-
-
-func decision(policy: Policy) -> String:
+func decision(policy: Policy) -> Array:
 	var v := policy.observation
 	if not v:
-		return tr("Unavailable")
-	var lines := [tr("Observation")]
-	for i in v.size():
-		lines.append("%s   %.4f" % [tr(Sim.CONTRACT.features[i]), v[i]])
-	lines.append_array(
-		[
-			metric("Grounded", tr("Yes" if v[6] else "No")),
-			metric("Velocity", "%d, %d" % [v[4] * Sim.SPEED, v[5] * Sim.VERTICAL_SCALE]),
-			metric("Gap distance", "%.0f" % (v[1] * Sim.GAP_SCALE) if v[2] else tr("Unavailable")),
-			metric("Action", tr(Sim.ACTIONS[policy.action]))
-		]
-	)
+		return []
+	var rows := [[tr("Action"), tr(Sim.ACTIONS[policy.action])]]
 	if policy.values.is_empty():
-		lines.append(metric("Q", tr("Unavailable")))
+		rows.append(["Q", tr("Unavailable")])
 	else:
-		lines.append(metric("Highest", tr(Sim.ACTIONS[policy.action])))
+		rows.append([tr("Highest"), tr(Sim.ACTIONS[policy.values.find(policy.values.max())])])
 		for i in Sim.ACTIONS.size():
-			lines.append("Q  %s   %.5f" % [tr(Sim.ACTIONS[i]), policy.values[i]])
-	return "\n".join(lines)
+			rows.append(["Q  " + tr(Sim.ACTIONS[i]), "%.5f" % policy.values[i]])
+	rows.append_array([
+		[tr("Grounded"), tr("Yes" if v[6] else "No")],
+		[tr("Velocity"), "%.1f, %.1f" % [v[4] * Sim.SPEED, v[5] * Sim.VERTICAL_SCALE]],
+		[tr("Gap distance"), "%.0f" % (v[1] * Sim.GAP_SCALE) if v[2] else tr("Unavailable")]
+	])
+	for i in v.size():
+		rows.append([tr(Sim.CONTRACT.features[i]), "%.4f" % v[i]])
+	return rows
 
 
-func history(p: Dictionary) -> String:
+func history(p: Dictionary) -> Array:
 	if p.is_empty():
-		return tr("No history")
-	return "\n".join(
-		[
-			p.name + " · " + p.algorithm + " · " + tr(p.kind),
-			metric("Run", p.run),
-			metric("Agent", p.agent),
-			metric("Date", p.created),
-			metric("Seed", p.get("seed")),
-			metric("Step", p.get("steps")),
-			metric("Episodes", p.get("episodes")),
-			metric("Duration", p.get("seconds")),
-			metric("Recorded best", result(p.get("best"))),
-			metric("Final evaluation" if p.kind == "final" else "Evaluation", result(p.get("evaluation"))),
-			metric("Exploratory success rate", p.get("success_rate")),
-			metric("Recent rewards", p.get("rewards")),
-			metric("Evaluation history", history_rows(p)),
-			metric("Configuration", p.get("config"))
-		]
-	)
+		return []
+	var rows := []
+	for pair: Array in [["Steps", "steps"], ["Episodes", "episodes"], ["Seed", "seed"], ["Duration", "seconds"]]:
+		var value: Variant = p.get(pair[1])
+		if value != null and pair[1] != "seconds":
+			value = "%.0f" % value
+		rows.append([tr(pair[0]), str(value) if value != null else tr("Unavailable")])
+	var rate: Variant = p.get("success_rate")
+	var valid_rate: bool = Policy.vector([rate], 1) and rate >= 0 and rate <= 1
+	rows.append([tr("Exploratory success rate"), "%.2f%%" % (rate * 100) if valid_rate else tr("Unavailable")])
+	rows.append([tr("Recorded best"), result(p.get("best"))])
+	if p.kind != "best" or not p.get("best"):
+		rows.append([tr("Final evaluation" if p.kind == "final" else "Evaluation"), result(p.get("evaluation"))])
+	rows.append([tr("Evaluation history"), history_rows(p)])
+	var config: Variant = p.get("config")
+	if config is Dictionary and not config.is_empty():
+		for key: String in config:
+			rows.append([key, str(config[key])])
+	else:
+		rows.append([tr("Configuration"), tr("Unavailable")])
+	rows.append_array([[tr("Run"), p.run], [tr("Agent"), p.agent], [tr("Date"), p.created]])
+	return rows
 
 
 func history_rows(p: Dictionary) -> String:
 	var rows := PackedStringArray()
 	if p.get("evaluations") is Array:
-		for row: Variant in p.evaluations:
+		for row: Variant in p.evaluations.slice(-120):
 			if (
 				row is Array
 				and row.size() == 4
@@ -107,7 +83,7 @@ func history_rows(p: Dictionary) -> String:
 					(
 						"%s → %s"
 						% [
-							metric("Step", row[0]),
+							metric("Steps", int(row[0])),
 							result({"success": row[1], "steps": row[2], "reward": row[3]})
 						]
 					)
