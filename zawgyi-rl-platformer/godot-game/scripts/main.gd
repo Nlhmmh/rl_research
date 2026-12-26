@@ -6,6 +6,7 @@ const Policy = preload("res://scripts/policy.gd")
 const Catalog = preload("res://scripts/catalog.gd")
 const TITLE := "Zawgyi: Quest for the Philosopher's Stone"
 const Fantasy = preload("res://scripts/fantasy.gd")
+const Menu = preload("res://scripts/menu.gd")
 const FONT = Fantasy.FONT
 var settings_path := "user://settings.cfg"
 var settings := ConfigFile.new()
@@ -21,7 +22,8 @@ var modal: ColorRect
 var dialog_name := ""
 var resume_after_picker := false
 var from_pause := false
-var music: Button
+@onready var gameplay_aspect := get_window().content_scale_aspect
+var music: Menu.Choice
 var meter: ProgressBar
 var percent: Label
 var identity: Label
@@ -84,8 +86,9 @@ func _audio() -> void:
 	$Music.volume_db = -12 + linear_to_db(maxf(0.0001, settings.get_value("game", "volume", 1.0)))
 	if not forest and is_instance_valid(music):
 		var on: bool = settings.get_value("game", "music", true)
-		screen.icon(music, "Music" if on else "Muted", "Music")
+		music.set_symbol("Music" if on else "Muted")
 		music.tooltip_text = tr("Music") + " · " + tr("Yes" if on else "No")
+		music.accessibility_name = music.tooltip_text
 	if forest:
 		forest.get_node("Pickup").volume_db = linear_to_db(maxf(0.0001, settings.get_value("game", "effects", 1.0)))
 	$Music.stream_paused = (
@@ -144,34 +147,10 @@ func menu() -> void:
 	watching = false
 	catalog = Catalog.new()
 	policy = Policy.new()
-	var background := TextureRect.new()
-	background.texture = preload("res://assets/backgrounds/menu-background-1920x1080.png")
-	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	screen.pin(screen, background, Control.PRESET_FULL_RECT)
-	screen.move_child(background, 0)
-	var shade := screen.aura(hud, Color("06201aca"), Vector2(490, 256))
-	shade.position.y += 26
-	var center := _group(Control.PRESET_CENTER, false, 3)
-	screen.jewel(center, preload("res://assets/branding/alchemist-emblem.png"), 142, true)
-	var title := screen.label(center, "ZAWGYI", 38, Fantasy.GOLD)
-	title.add_theme_constant_override("outline_size", 2)
-	if TranslationServer.get_locale() == "en":
-		var display := SystemFont.new()
-		display.font_names = PackedStringArray(["Baskerville", "Georgia", "Times New Roman", "serif"])
-		display.font_weight = 700
-		display.fallbacks = [Fantasy.FONT]
-		title.add_theme_font_override("font", display)
-	screen.label(center, "Quest for the Philosopher's Stone", 18)
-	screen.button(center, "Play Game", play.bind(false), "", "primary")
-	screen.button(center, "Watch AI", play.bind(true), "", "secondary")
-	var options := screen.light(screen.button(center, "Settings", _settings, "Settings"))
-	options.add_theme_stylebox_override("normal", screen.box(Color("081c1788"), Color.TRANSPARENT, 0))
-	options.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	for child: Control in center.get_children():
-		screen.appear(child, child.get_index() * 0.055)
-	music = screen.button(_group(Control.PRESET_TOP_LEFT), "", _music, "Music")
-	screen.button(_group(Control.PRESET_TOP_RIGHT), _language_name(), language, "Language")
+	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	var landing := Menu.new()
+	landing.build(screen, hud, play, _music, language, _language_name(), _settings)
+	music = landing.music
 	_audio()
 
 
@@ -206,6 +185,7 @@ func _music() -> void:
 
 
 func play(ai: bool) -> void:
+	get_window().content_scale_aspect = gameplay_aspect
 	_clear_screen()
 	watching = ai
 	env.timed = ai
