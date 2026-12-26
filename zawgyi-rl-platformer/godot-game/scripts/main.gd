@@ -24,8 +24,14 @@ var dialog_name := ""
 var resume_after_picker := false
 var from_pause := false
 var music: Menu.Choice
-var meter: ProgressBar
+var meter: Control
 var percent: Label
+var journey: Control
+var level_group: Control
+var level_backdrop_node: Control
+var level_divider: Control
+var level_emblem_node: Control
+var level_enter_tween: Tween
 var identity: Label
 var steps: Label
 var reward: Label
@@ -208,13 +214,23 @@ func play(ai: bool) -> void:
 	if ai:
 		_spectator()
 	else:
-		var plaque := PanelContainer.new()
-		plaque.add_theme_stylebox_override("panel", screen.box(Color("081c1799"), Color.TRANSPARENT, 4))
-		screen.pin(hud, plaque, Control.PRESET_TOP_LEFT)
-		var level := screen.stack(plaque, false, -2)
-		screen.label(level, "LEVEL 01", 17, Fantasy.GOLD)
-		screen.label(level, "Himavanta Forest", 15)
-		_progress(_group(Control.PRESET_CENTER_TOP), 184)
+		level_backdrop_node = screen.level_backdrop(hud, Vector2(300, 84))
+		level_backdrop_node.position = Vector2(-12, -8)
+		var banner := _group(Control.PRESET_TOP_LEFT, true, 12)
+		banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		level_group = banner
+		level_emblem_node = screen.level_emblem(banner)
+		var level_col := screen.stack(banner, false, 1)
+		level_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var level_kicker := screen.hud_text(level_col, "LEVEL 01", 11, Fantasy.GOLD_ANTIQUE, true, HORIZONTAL_ALIGNMENT_LEFT)
+		var level_name := screen.hud_text(level_col, "Himavanta Forest", 22, Fantasy.IVORY_WARM, true, HORIZONTAL_ALIGNMENT_LEFT)
+		for item: Label in [level_kicker, level_name]:
+			item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			item.size_flags_horizontal = Control.SIZE_FILL
+		level_divider = screen.ornamental_divider(level_col, 150)
+		var journey_width := clampf(hud.size.x * 0.22 if hud.size.x > 0 else 208.0, 168.0, 248.0)
+		_progress(_group(Control.PRESET_CENTER_TOP, false, 2), journey_width, true)
+		_begin_level_enter()
 		var tools := _group(Control.PRESET_TOP_RIGHT)
 		screen.button(tools, "", restart, "Restart")
 		toggle = screen.button(tools, "", pause, "Pause")
@@ -223,10 +239,47 @@ func play(ai: bool) -> void:
 		restart()
 
 
-func _progress(row: Control, width: float) -> void:
-	meter = screen.meter(row, width)
-	percent = screen.label(row, "", 16, Fantasy.GOLD)
-	percent.custom_minimum_size.x = 52
+func _progress(row: Control, width: float, vertical := false) -> void:
+	if vertical:
+		var caption := screen.hud_text(row, "JOURNEY PROGRESS", 11, Fantasy.GOLD_ANTIQUE, true)
+		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		caption.size_flags_horizontal = Control.SIZE_FILL
+	meter = screen.journey_track(row, width)
+	journey = meter
+	if vertical:
+		percent = screen.hud_text(row, "", 15, Fantasy.IVORY_WARM, true)
+		percent.custom_minimum_size = Vector2(width, 18)
+		percent.size_flags_horizontal = Control.SIZE_FILL
+	else:
+		percent = screen.label(row, "", 15, Fantasy.IVORY_WARM)
+		percent.custom_minimum_size.x = 48
+	percent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _begin_level_enter() -> void:
+	if not level_group:
+		return
+	if level_enter_tween and level_enter_tween.is_valid():
+		level_enter_tween.kill()
+	level_group.position.x = 0.0
+	if level_divider:
+		level_divider.call("reveal_anim", screen.reduced)
+	if screen.reduced:
+		level_group.modulate.a = 1.0
+		if level_backdrop_node:
+			level_backdrop_node.modulate.a = 1.0
+		return
+	var home_x := level_group.position.x
+	level_group.modulate.a = 0.0
+	level_group.position.x = home_x - 8.0
+	if level_backdrop_node:
+		level_backdrop_node.modulate.a = 0.0
+	level_enter_tween = level_group.create_tween()
+	level_enter_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	level_enter_tween.parallel().tween_property(level_group, "modulate:a", 1.0, 0.5)
+	level_enter_tween.parallel().tween_property(level_group, "position:x", home_x, 0.5)
+	if level_backdrop_node:
+		level_enter_tween.parallel().tween_property(level_backdrop_node, "modulate:a", 1.0, 0.5)
 
 
 func _touch() -> void:
@@ -302,7 +355,7 @@ func _spectator() -> void:
 	hud.resized.connect(arrange)
 	arrange.call()
 	var stats := screen.stack(layout, true, 6)
-	_progress(stats, 70)
+	_progress(stats, 104)
 	steps = screen.label(stats, "", 14)
 	reward = screen.label(stats, "", 14)
 	action_name = screen.label(stats, "", 14, Fantasy.GOLD)
@@ -449,6 +502,8 @@ func _reset_episode(start: bool) -> void:
 	tab = ""
 	if watching:
 		inspector.hide()
+	if meter:
+		meter.call("reset_journey")
 	forest.render(env)
 	_refresh()
 	_audio()
@@ -578,7 +633,11 @@ func _refresh() -> void:
 		screen.icon(toggle, "Pause" if running else "Start", hint)
 	var progress := clampf((env.x - Sim.SPAWN) / (Sim.GOAL - Sim.SPAWN), 0, 1)
 	percent.text = "%d%%" % (progress * 100)
-	screen.motion(meter, "progress", "value", progress * 100, Fantasy.QUICK if running and env.steps else 0.0)
+	var journey_secs := 0.0
+	if running and env.steps:
+		journey_secs = 0.08 if (watching and speed == 1) else (0.0 if watching else 0.25)
+	if meter:
+		meter.call("set_target", progress, journey_secs, screen.reduced)
 	if watching:
 		status.text = "%s   ·   %s" % [tr("AI Spectator"), tr(state)]
 		identity.text = _identity(policy.data)
@@ -1098,6 +1157,12 @@ func _switch(parent: Control, key: String, title: String, fallback: bool) -> voi
 			_save(key, on)
 			if key == "reduced":
 				screen.reduced = on
+				if meter:
+					meter.call("begin_idle", on)
+				if level_emblem_node:
+					level_emblem_node.call("begin_breathe", on)
+				if level_divider:
+					level_divider.call("reveal_anim", on)
 				if forest:
 					forest.call("apply_effects", _effects_tier(), on)
 				if not forest:

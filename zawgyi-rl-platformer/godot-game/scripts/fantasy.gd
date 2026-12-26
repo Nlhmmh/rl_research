@@ -339,3 +339,379 @@ func ornament(frame: Control) -> void:
 			for point: Vector2 in [Vector2(23, 5), Vector2(12, 5), Vector2(5, 12), Vector2(5, 5), Vector2(12, 12), Vector2(5, 12), Vector2(5, 23)]:
 				points.append(corner + point * Vector2(x, y))
 			frame.draw_polyline(points, EDGE, 1.0)
+
+
+# --- Level indicator + journey progress (presentation only) ---
+
+const IVORY_WARM := Color("f5e8c8")
+const GOLD_ANTIQUE := Color("d6b875")
+const GOLD_LUMINOUS := Color("fff0b3")
+const BRONZE_MUTED := Color("8d8058")
+const FOREST_DEEP := Color("142c27")
+const TRACK_DARK := Color("081b16")
+const HIGHLIGHT := Color("fff5d6")
+
+
+class LevelEmblem:
+	extends Control
+	var number_text := "01"
+	var font: Font
+	var glow := 0.0:
+		set(value):
+			glow = value
+			queue_redraw()
+	var _breathe: Tween
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(44, 44)
+
+	func begin_breathe(reduced_motion: bool) -> void:
+		if _breathe and _breathe.is_valid():
+			_breathe.kill()
+		if reduced_motion:
+			glow = 0.5
+			return
+		_breathe = create_tween().set_loops()
+		_breathe.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_breathe.tween_property(self, "glow", 1.0, 1.5)
+		_breathe.tween_property(self, "glow", 0.0, 1.5)
+
+	func _diamond(center: Vector2, radius: float) -> PackedVector2Array:
+		return PackedVector2Array([center + Vector2(0, -radius), center + Vector2(radius, 0), center + Vector2(0, radius), center + Vector2(-radius, 0)])
+
+	func _draw() -> void:
+		var center := size * 0.5
+		var radius := minf(size.x, size.y) * 0.5 - 2.0
+		# Soft breathing halo, drawn behind the emblem body.
+		for i in range(3, 0, -1):
+			var halo_r := radius + 2.0 + float(i) * 2.0 + glow * 1.5
+			draw_circle(center, halo_r, Color(1.0, 0.94, 0.70, 0.03 + 0.015 * glow))
+		draw_colored_polygon(_diamond(center, radius), Color(0.078, 0.173, 0.153, 0.92))
+		draw_polyline(_diamond(center, radius) + PackedVector2Array([center + Vector2(0, -radius)]), Color("d6b875"), 1.5, true)
+		draw_polyline(_diamond(center, radius * 0.74) + PackedVector2Array([center + Vector2(0, -radius * 0.74)]), Color(0.553, 0.502, 0.345, 0.75), 1.0, true)
+		# Burmese-pattern corner ticks at each vertex.
+		for vertex: Vector2 in _diamond(center, radius * 0.87):
+			var tick := PackedVector2Array([vertex + Vector2(0, -2.5), vertex + Vector2(2.5, 0), vertex + Vector2(0, 2.5), vertex + Vector2(-2.5, 0)])
+			draw_colored_polygon(tick, Color("d6b875", 0.85))
+		if font:
+			var pts := 15
+			var text_size := font.get_string_size(number_text, HORIZONTAL_ALIGNMENT_LEFT, -1, pts)
+			var origin := center - Vector2(text_size.x, 0) * 0.5 + Vector2(0, text_size.y * 0.36)
+			draw_string(font, origin, number_text, HORIZONTAL_ALIGNMENT_LEFT, -1, pts, Color("fff0b3"))
+
+
+class OrnamentalDivider:
+	extends Control
+	var reveal := 1.0:
+		set(value):
+			reveal = value
+			queue_redraw()
+	var shimmer := -1.0:
+		set(value):
+			shimmer = value
+			queue_redraw()
+	var _tween: Tween
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(120, 9)
+
+	func reveal_anim(reduced_motion: bool) -> void:
+		if _tween and _tween.is_valid():
+			_tween.kill()
+		if reduced_motion:
+			reveal = 1.0
+			shimmer = -1.0
+			return
+		reveal = 0.0
+		shimmer = -0.2
+		_tween = create_tween()
+		_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_tween.parallel().tween_property(self, "reveal", 1.0, 0.55).set_delay(0.08)
+		_tween.parallel().tween_property(self, "shimmer", 1.2, 0.85).set_delay(0.2).set_ease(Tween.EASE_IN_OUT)
+
+	func _draw() -> void:
+		var w := size.x * reveal
+		if w <= 1.0:
+			return
+		var y := size.y * 0.5
+		var segments := 28
+		for i in segments:
+			var t0 := float(i) / segments
+			var t1 := float(i + 1) / segments
+			var fade := 1.0 - t0 * 0.55
+			var col := Color("8d8058").lerp(Color("d6b875"), t0) * Color(1, 1, 1, fade)
+			draw_line(Vector2(w * t0, y), Vector2(w * t1 + 1.0, y), col, 1.4, true)
+		if shimmer >= 0.0 and shimmer <= 1.0:
+			var sx := w * shimmer
+			for k in range(-8, 9, 2):
+				var a := (1.0 - absf(k) / 9.0) * 0.55
+				draw_line(Vector2(sx + k, y - 1.5), Vector2(sx + k, y + 1.5), Color("fff5d6", a), 1.2, true)
+		var tip := Vector2(w, y)
+		draw_colored_polygon(PackedVector2Array([tip + Vector2(0, -3), tip + Vector2(3, 0), tip + Vector2(0, 3), tip + Vector2(-3, 0)]), Color("fff0b3"))
+
+
+class JourneyTrack:
+	extends Control
+	const THRESHOLDS := [0.25, 0.5, 0.75]
+	var shown := 0.0:
+		set(value):
+			shown = value
+			queue_redraw()
+	var target_frac := 0.0
+	var pulse := 0.0:
+		set(value):
+			pulse = value
+			queue_redraw()
+	var shimmer := -1.0:
+		set(value):
+			shimmer = value
+			queue_redraw()
+	var flash := 0.0:
+		set(value):
+			flash = value
+			queue_redraw()
+	var completion := 0.0:
+		set(value):
+			completion = value
+			queue_redraw()
+	var stone_texture: Texture2D
+	var stone_region := Rect2()
+	var celebrations: Array[bool] = [false, false, false]
+	var completed := false
+	var _move: Tween
+	var _flash_tween: Tween
+	var _done_tween: Tween
+	var _idle: Array[Tween] = []
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(180, 24)
+
+	func begin_idle(reduced_motion: bool) -> void:
+		for tween: Tween in _idle:
+			if tween and tween.is_valid():
+				tween.kill()
+		_idle.clear()
+		if reduced_motion:
+			pulse = 0.5
+			shimmer = -1.0
+			return
+		var breathe := create_tween().set_loops()
+		breathe.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		breathe.tween_property(self, "pulse", 1.0, 1.35)
+		breathe.tween_property(self, "pulse", 0.0, 1.35)
+		_idle.append(breathe)
+		shimmer = -0.25
+		var sweep := create_tween().set_loops()
+		sweep.tween_property(self, "shimmer", 1.25, 3.2).set_trans(Tween.TRANS_LINEAR)
+		sweep.tween_interval(0.9)
+		_idle.append(sweep)
+
+	func _kill(tween: Tween) -> void:
+		if tween and tween.is_valid():
+			tween.kill()
+
+	func set_target(frac: float, duration: float, reduced_motion: bool) -> void:
+		frac = clampf(frac, 0.0, 1.0)
+		if is_equal_approx(frac, target_frac) and not (duration > 0.0 and not reduced_motion):
+			if is_equal_approx(shown, frac):
+				return
+		var previous := target_frac
+		target_frac = frac
+		_kill(_move)
+		if previous < 1.0 and frac < 0.98:
+			completed = false
+		if reduced_motion or duration <= 0.0:
+			shown = frac
+			_check_crossings(previous, frac)
+			return
+		_move = create_tween()
+		_move.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_move.tween_method(_apply_shown, shown, frac, duration)
+
+	func _apply_shown(value: float) -> void:
+		var previous := shown
+		shown = value
+		_check_crossings(previous, value)
+
+	func _check_crossings(from_v: float, to_v: float) -> void:
+		for i in THRESHOLDS.size():
+			var mark: float = THRESHOLDS[i]
+			if not celebrations[i] and from_v < mark and to_v >= mark:
+				celebrations[i] = true
+				_kill(_flash_tween)
+				flash = 1.0
+				_flash_tween = create_tween()
+				_flash_tween.tween_property(self, "flash", 0.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			elif celebrations[i] and to_v < mark - 0.03:
+				celebrations[i] = false
+		if not completed and from_v < 1.0 and to_v >= 1.0:
+			completed = true
+			_kill(_done_tween)
+			completion = 0.0
+			_done_tween = create_tween()
+			_done_tween.tween_property(self, "completion", 1.0, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+	func reset_journey() -> void:
+		_kill(_move)
+		_kill(_flash_tween)
+		_kill(_done_tween)
+		target_frac = 0.0
+		shown = 0.0
+		flash = 0.0
+		completion = 0.0
+		completed = false
+		celebrations = [false, false, false]
+		queue_redraw()
+
+	func _diamond(center: Vector2, radius: float) -> PackedVector2Array:
+		return PackedVector2Array([center + Vector2(0, -radius), center + Vector2(radius, 0), center + Vector2(0, radius), center + Vector2(-radius, 0)])
+
+	func _draw() -> void:
+		var cy := size.y * 0.5
+		var x0 := 15.0
+		var x1 := size.x - 25.0
+		if x1 - x0 < 24.0:
+			x1 = x0 + 24.0
+		# Starting ornament.
+		var start := Vector2(7.0, cy)
+		draw_polyline(_diamond(start, 3.5) + PackedVector2Array([start + Vector2(0, -3.5)]), Color("d6b875"), 1.2, true)
+		if shown <= 0.001:
+			draw_colored_polygon(_diamond(start, 2.2), Color("fff0b3"))
+		# Track body and muted antique outline.
+		var track := Rect2(x0, cy - 3.0, x1 - x0, 6.0)
+		draw_rect(track, Color("081b16"), true)
+		draw_rect(track, Color("8d8058", 0.9), false, 1.0, true)
+		# Milestone ticks (under the fill edge where reached).
+		for i in THRESHOLDS.size():
+			var mark_x: float = x0 + THRESHOLDS[i] * (x1 - x0)
+			var tick_c := Vector2(mark_x, cy)
+			if celebrations[i]:
+				draw_colored_polygon(_diamond(tick_c, 3.0), Color("fff0b3"))
+			else:
+				draw_polyline(_diamond(tick_c, 3.0) + PackedVector2Array([tick_c + Vector2(0, -3.0)]), Color("d6b875", 0.8), 1.0, true)
+		# Golden gradient fill.
+		var fill_w := (x1 - x0) * shown
+		if fill_w > 1.0:
+			var segments := maxi(2, int(fill_w / 6.0))
+			for i in segments:
+				var fx0 := x0 + fill_w * float(i) / segments
+				var fx1 := x0 + fill_w * float(i + 1) / segments
+				var t := (fx0 - x0) / maxf(1.0, x1 - x0)
+				var col := Color("8d8058").lerp(Color("d6b875"), clampf(t * 1.6, 0.0, 1.0)).lerp(Color("fff0b3"), clampf((t - 0.55) * 1.4, 0.0, 1.0))
+				draw_rect(Rect2(fx0, cy - 2.0, fx1 - fx0 + 1.0, 4.0), col, true)
+			# Shimmer, clipped to the filled portion.
+			if shimmer >= 0.0 and shimmer <= 1.0:
+				var sx := x0 + shimmer * (fill_w + 24.0) - 12.0
+				for k in range(-12, 13, 3):
+					var bx := sx + float(k)
+					if bx < x0 + 1.0 or bx > x0 + fill_w - 1.0:
+						continue
+					var a := (1.0 - absf(k) / 13.0) * 0.38
+					draw_rect(Rect2(bx, cy - 2.0, 2.0, 4.0), Color("fff5d6", a), true)
+		# Completion pulse across the track.
+		if completion > 0.0:
+			var pa := 1.0 - completion
+			draw_line(Vector2(x0, cy), Vector2(x1, cy), Color("fff5d6", pa * 0.55), 3.0, true)
+			draw_circle(Vector2(x1 + 9.0, cy), 4.0 + completion * 13.0, Color("fff0b3", pa * 0.22))
+		# Destination Philosopher's Stone.
+		var stone_rect := Rect2(x1 + 1.0, cy - 9.0, 18.0, 18.0)
+		if stone_texture and stone_region.has_area():
+			if completed:
+				draw_circle(stone_rect.get_center(), 11.0 + pulse * 1.5, Color("fff0b3", 0.18 + 0.08 * pulse))
+			draw_texture_rect_region(stone_texture, stone_region, stone_rect, Color.WHITE)
+		else:
+			draw_colored_polygon(_diamond(stone_rect.get_center(), 6.0), Color("fff0b3"))
+		# Milestone sparkle burst at the crossed tick.
+		if flash > 0.0:
+			var hit := Vector2(x0 + shown * (x1 - x0), cy)
+			# Brighten the tick nearest the current position.
+			for i in THRESHOLDS.size():
+				if celebrations[i]:
+					var mx: float = x0 + THRESHOLDS[i] * (x1 - x0)
+					if absf(mx - hit.x) < 3.0:
+						hit.x = mx
+			for j in 6:
+				var angle := TAU * float(j) / 6.0 + 0.4
+				var dist := 3.0 + (1.0 - flash) * 9.0
+				var pos := hit + Vector2(cos(angle) * dist, sin(angle) * dist * 0.55)
+				draw_circle(pos, 1.3, Color("fff5d6", flash * 0.9))
+		# Luminous diamond indicator (centre clamped inside the track).
+		var cx := clampf(x0 + shown * (x1 - x0), x0 + 2.0, x1 - 2.0)
+		var center := Vector2(cx, cy)
+		var grow := sin(pulse * PI) * 0.8
+		for i in range(3, 0, -1):
+			draw_circle(center, 7.0 + float(i) * 2.5 + grow, Color("fff0b3", 0.05 + 0.02 * pulse))
+		draw_colored_polygon(_diamond(center, 5.5 + grow * 0.4), Color("fff0b3"))
+		draw_polyline(_diamond(center, 5.5 + grow * 0.4) + PackedVector2Array([center + Vector2(0, -5.5 - grow * 0.4)]), Color("fff5d6"), 1.0, true)
+		draw_colored_polygon(_diamond(center, 2.0), Color("fff5d6"))
+
+
+func display_font(pts: int, weight: int = 600, spacing: int = 0) -> Font:
+	var face := FontVariation.new()
+	if TranslationServer.get_locale() == "my":
+		face.base_font = FONT
+	else:
+		face.base_font = preload("res://assets/fonts/Cinzel.ttf")
+	face.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("weight"): weight}
+	face.spacing_glyph = spacing
+	return face
+
+
+func hud_text(parent: Control, content: String, pts: int, color: Color, serif := false, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
+	var item := label(parent, content, pts, color)
+	item.horizontal_alignment = align
+	if serif:
+		item.add_theme_font_override("font", display_font(pts, 600, 2 if pts <= 12 else 0))
+	return item
+
+
+func level_emblem(parent: Control) -> Control:
+	var emblem := LevelEmblem.new()
+	emblem.font = display_font(15, 600)
+	parent.add_child(emblem)
+	emblem.begin_breathe(reduced)
+	return emblem
+
+
+func ornamental_divider(parent: Control, width: float) -> Control:
+	var divider := OrnamentalDivider.new()
+	divider.custom_minimum_size = Vector2(width, 9)
+	parent.add_child(divider)
+	return divider
+
+
+func level_backdrop(parent: Control, dimensions: Vector2) -> TextureRect:
+	var plate := TextureRect.new()
+	var gradient := GradientTexture2D.new()
+	gradient.width = 256
+	gradient.height = 64
+	gradient.fill = GradientTexture2D.FILL_LINEAR
+	gradient.fill_from = Vector2(0, 0.5)
+	gradient.fill_to = Vector2(1, 0.5)
+	gradient.gradient = Gradient.new()
+	gradient.gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	gradient.gradient.colors = PackedColorArray([Color("142c27", 0.62), Color("142c27", 0.34), Color("142c27", 0.0)])
+	plate.texture = gradient
+	plate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	plate.stretch_mode = TextureRect.STRETCH_SCALE
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.custom_minimum_size = dimensions
+	parent.add_child(plate)
+	pin(parent, plate, Control.PRESET_TOP_LEFT)
+	return plate
+
+
+func journey_track(parent: Control, width: float) -> Control:
+	var track := JourneyTrack.new()
+	track.custom_minimum_size = Vector2(width, 24)
+	var atlas := AtlasTexture.new()
+	atlas.atlas = preload("res://assets/objects/philosopher-stone.png")
+	atlas.region = Rect2(0, 210, 249, 272)
+	track.stone_texture = atlas
+	track.stone_region = atlas.region
+	parent.add_child(track)
+	track.begin_idle(reduced)
+	return track

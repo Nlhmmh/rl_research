@@ -8,6 +8,14 @@ extends Node2D
 const Sim = preload("res://scripts/environment.gd")
 const Fx = preload("res://scripts/fx_config.gd")
 const Tx = preload("res://scripts/fx_textures.gd")
+const FLOCK_FRAMES: Array[Texture2D] = [
+	preload("res://assets/creatures/flock-frame-0.png"),
+	preload("res://assets/creatures/flock-frame-1.png"),
+	preload("res://assets/creatures/flock-frame-2.png"),
+	preload("res://assets/creatures/flock-frame-3.png"),
+]
+# Reserved story character (teal-gold songbird, raw_assets + assets/creatures/
+# songbird-frame-*.png) is intentionally NOT spawned as ambient wildlife.
 
 const GOLD := Color("FFD98A")
 const PALE_GREEN := Color("B8E6A3")
@@ -286,26 +294,32 @@ func _build_wildlife() -> void:
 			w.set_meta("side", wing)
 			b.add_child(w)
 		_wildlife.append(b)
-	# Distant birds: tiny dark chevrons crossing high over the mountains.
-	for i in 3:
-		var b := Node2D.new()
-		b.name = "Bird%d" % i
-		b.z_index = 1
-		b.set_meta("kind", "bird")
-		b.set_meta("speed", _rng.randf_range(26.0, 40.0))
-		b.set_meta("phase", _rng.randf_range(0, TAU))
-		b.position = Vector2(_rng.randf_range(0, Sim.WIDTH), _rng.randf_range(46, 96))
-		add_child(b)
-		for wing in [-1.0, 1.0]:
-			var w := Sprite2D.new()
-			w.texture = Tx.petal(Color("2C4A66"))
-			w.centered = true
-			w.scale = Vector2(1.3, 0.45)
-			w.rotation = wing * -0.5
-			w.position = Vector2(wing * 4.0, 0)
-			w.set_meta("side", wing)
-			b.add_child(w)
-		_wildlife.append(b)
+	# Distant flock: animated teal birds on the far-mountain parallax layer.
+	for i in 2:
+		var flock := Node2D.new()
+		flock.name = "Flock%d" % i
+		flock.z_index = 1
+		flock.set_meta("kind", "flock")
+		flock.set_meta("speed", _rng.randf_range(14.0, 20.0))
+		flock.set_meta("phase", _rng.randf_range(0, TAU))
+		flock.position = Vector2(_rng.randf_range(80, Sim.WIDTH - 260), 120.0 + i * 34.0)
+		flock.modulate.a = 1.0 - i * 0.12
+		var layer := get_parent().get_node_or_null("MountainsFar/FlockLayer") as Node2D
+		if layer:
+			layer.add_child(flock)
+		else:
+			add_child(flock)
+		var sprite := AnimatedSprite2D.new()
+		sprite.sprite_frames = SpriteFrames.new()
+		sprite.sprite_frames.add_animation("fly")
+		sprite.sprite_frames.set_animation_speed("fly", 6.0)
+		sprite.sprite_frames.set_animation_loop("fly", true)
+		for frame: Texture2D in FLOCK_FRAMES:
+			sprite.sprite_frames.add_frame("fly", frame)
+		sprite.scale = Vector2.ONE * (0.21 - i * 0.05)
+		sprite.play("fly")
+		flock.add_child(sprite)
+		_wildlife.append(flock)
 
 func apply_quality(new_tier: int, is_reduced: bool) -> void:
 	tier = new_tier
@@ -360,6 +374,16 @@ func _process(delta: float) -> void:
 		if not n.visible:
 			continue
 		var phase: float = n.get_meta("phase")
+		if n.get_meta("kind") == "flock":
+			var spr := n.get_child(0) as AnimatedSprite2D
+			if reduced:
+				if spr.is_playing():
+					spr.pause()
+			elif not spr.is_playing():
+				spr.play()
+			n.position.x = wrapf(n.position.x + float(n.get_meta("speed")) * delta, -200.0, Sim.WIDTH + 200.0)
+			n.position.y += sin(_time * 0.7 + phase) * 2.5 * delta
+			continue
 		var flap := sin(_time * (9.0 if n.get_meta("kind") == "butterfly" else 5.0) + phase)
 		for wing_node in n.get_children():
 			var wing := wing_node as Sprite2D

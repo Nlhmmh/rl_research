@@ -40,6 +40,8 @@ centered = false
 [node name="MountainsFar" type="Parallax2D" parent="."]
 scroll_scale = Vector2(0.15, 1)
 
+[node name="FlockLayer" type="Node2D" parent="MountainsFar"]
+
 [node name="Art" type="Sprite2D" parent="MountainsFar"]
 texture = ExtResource("9")
 centered = false
