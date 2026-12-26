@@ -18,7 +18,7 @@ preset_windows := Windows Desktop
 preset_linux := Linux
 PRESET := $(preset_$(PLATFORM))
 
-.PHONY: help setup check-godot run train build pack check-platform
+.PHONY: help setup check-godot run train build pack apk a check-platform
 help:
 	@printf '%s\n' \
 	  'make setup    Import Godot assets and install Python training dependencies' \
@@ -27,6 +27,8 @@ help:
 	  'make train ALGORITHM=dqn STEPS=100000 AGENTS=2 SEED=11' \
 	  'make build    Export a release build to builds/ (requires 4.8 templates)' \
 	  'make build PLATFORM=macos    Choose web (default), android, ios, macos, windows or linux' \
+	  'make apk      Build the Android APK to builds/Android/Zawgyi.apk (requires 4.8 templates + Android SDK/JDK)' \
+	  'make a        Install + launch on a connected phone, else boot the emulator, build and install' \
 	  'make pack     Create a resource ZIP without a platform executable' \
 	  'Override GODOT and PYTHON with executable paths if needed.'
 
@@ -64,3 +66,12 @@ build:
 
 pack:
 	"$(GODOT)" --headless --path godot-game --export-pack "$(PRESET)" "../builds/$(PRESET)/resources.zip"
+
+apk: check-godot
+	@mkdir -p builds/Android
+	"$(GODOT)" --headless --path godot-game --export-release Android
+	@test -f builds/Android/Zawgyi.apk
+
+.PHONY: a
+a:
+	@sh tools/run-android.sh
