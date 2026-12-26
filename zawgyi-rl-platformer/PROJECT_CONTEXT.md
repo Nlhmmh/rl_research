@@ -5,7 +5,14 @@
 Zawgyi crosses three gaps in Himavanta Forest to reach the Philosopher's
 Stone. The Godot application has two modes. Human Play supports held movement
 and jump, pause, restart and return to menu. Watch AI plays one policy at a
-time. All new learning runs separately in Python.
+time. All new learning runs separately in Python. Presentation has grown
+since this section was written: a custom-drawn Ori-inspired HUD (level emblem
+plus journey-progress track in `fantasy.gd`), a living-forest ambience/FX
+system (`forest_ambience.gd` and related `*_fx.gd`/`fx_*.gd` helpers), a
+distant animated bird flock parented to the far-mountain parallax layer, and
+a reserved teal-gold songbird kept for a future story role — all detailed in
+the dated 2026-12-26 update below. None of these touch the simulator,
+observations, rewards or policy contract.
 
 | Component | Preserved baseline | Current system |
 | --- | --- | --- |
@@ -19,6 +26,10 @@ time. All new learning runs separately in Python.
 | Storage | SQLite and policy API | Local JSON, catalog.gd and Godot user storage |
 | Language | i18next | TranslationServer, locales.gd and Noto Sans Myanmar |
 | Checks | Vitest | godot-game/tests and ai-training/tests |
+| In-game HUD | React overlays | fantasy.gd custom-drawn LevelEmblem/JourneyTrack (see 2026-12-26 update) |
+| Presentation FX | Phaser effects | forest_ambience.gd, hero_fx.gd, stone_fx.gd, fx_config.gd/fx_textures.gd (decorative only) |
+| Creatures/wildlife | — | assets/creatures/: distant flock frames on MountainsFar; teal-gold songbird reserved for story |
+| Build tooling | Vite/npm scripts | Makefile + tools/*.sh (setup/run/train/build/apk/w) |
 
 ### Game directory and verification
 
@@ -58,7 +69,11 @@ jump cost, one safe landing bonus per gap and the terminal outcome. The v2
 formulas in the historical guide remain the reference for this port.
 
 The forest scene builds terrain from those same segments. Camera smoothing,
-sprite poses and audio are presentation only. Watch AI runs one, two or four
+sprite poses and audio are presentation only. The same presentation rule
+covers the HUD, ambience and FX systems: they consume simulator snapshots
+and keep their own RNGs, bounded counts and effects-quality tiers
+(`fx_config.gd`), and they never feed back into simulation, collision or
+reward. Watch AI runs one, two or four
 steps per physics tick. Details reports the current episode. Decision shows
 the last pre-action observation and actual action values, with unavailable
 values for random choices and unseen states. Unseen Q states choose idle.
@@ -122,6 +137,266 @@ timeouts for Q and a fall for DQN. They check integration only.
 Six presets produced resource packs. Platform executables, signing, native
 file pickers, browser upload, audio and real device layout need manual checks.
 The game offers a paste fallback. See [README](README.md) for commands.
+Current build entry points are the `Makefile` targets (`make setup/run/train/
+build/pack/apk/a/w`, with `PLATFORM=` selection) and `tools/export-android.sh`
+/ `tools/run-android.sh`; six presets export to sibling `builds/` folders.
+
+## Update: 2026-12-26 — HUD redesign, distant flock, reserved songbird, current file map
+
+This section was appended on 2026-12-26 without removing any earlier content.
+It records work completed after the architecture description above: the
+Ori-inspired HUD, the animated distant mountain flock, and the reserved
+story songbird. Where this addendum and older sections differ (for example
+visual assets), the newer dated description and the code win; the older text
+is kept as historical record.
+
+### Current repository layout (paths relative to `zawgyi-rl-platformer/`)
+
+- `Makefile` — targets `setup`, `run`, `train`, `build`, `pack`, `apk`, `a`,
+  `w`, `check-platform`, `check-godot`. It resolves Godot from PATH, else
+  `/Applications/Godot.app/Contents/MacOS/Godot`, and requires Godot 4.8.
+  Training defaults: Q-learning, 3000 steps, seed 11, 1 agent, with charts.
+- `tools/export-android.sh`, `tools/run-android.sh` — Android export/install
+  helpers used by `make apk` and `make a`.
+- `builds/` — export output (gitignored). Presets write to
+  `../builds/<preset>/` relative to `godot-game/`.
+- `raw_assets/` — source art sheets, including:
+  `Four-Phase Teal Bird Flight Sequence.png` (2172x724, flock source),
+  `Teal-Gold Songbird Flight Sequence.png`, and
+  `Teal and Gold Bird Flap Animation.png`.
+- `godot-game/` — the current Godot 4.8 game (Compatibility renderer).
+  `scenes/main.tscn` is the root `Himavanta` scene; `scenes/forest.tscn` is
+  the playable level with parallax layers. `tests/game.gd` is the headless
+  game check. `VISUAL_OVERHAUL.md` contains living-forest presentation notes
+  but predates the HUD redesign and flock described here.
+- `godot-game/policies/q.json` and `godot-game/policies/dqn.json` are the only
+  tracked policy JSON files; other `policies/*.json` files are gitignored.
+  A fresh checkout starts Watch AI with Random plus these bundled policies.
+- `ai-training/` — Python training: `train.py` (297 lines), `learning.py`,
+  `dqn.py`, `bridge.py`, `evaluate.py`, `export_policy.py`, `report.py`, and
+  `tests/` (`test_training.py`, `parity.py`, `reference.mjs`). Generated
+  experiments under `ai-training/experiments/` and `.venv/` are gitignored.
+- `legacy-web/` — preserved Phaser/React/TypeScript browser baseline. Its
+  `.data/policies.sqlite` is protected research data and must not be deleted
+  or migrated without explicit permission.
+
+### Simulator and policy facts (confirmed against current code)
+
+The sole current simulator is `godot-game/scripts/environment.gd` (144 lines).
+Python training drives this simulator through a headless Godot process; it
+must never reproduce the physics in Python.
+
+- World: `WIDTH 1550`, `HEIGHT 540`, `FLOOR_Y 420`, `SPAWN 80`, `GOAL 1470`.
+- Ground segments: `[[0,280],[345,650],[715,1050],[1125,1550]]` (three gaps).
+- Fixed step `DT = 1/60`; horizontal `SPEED 180`; jump velocity `-390` only
+  from grounded; gravity `900` applied in the explicit step.
+- `LIMIT 1200` is the AI timeout only. Human Play is untimed.
+- Actions, in ID order: Idle, Left, Right, Jump, Jump left, Jump right.
+- Observation features, in order: `x`, `gapDistance`, `gapWidth`, `height`,
+  `vx`, `vy`, `grounded`, `goalDistance` (observation v2).
+- Q state keys use near/far gap-distance buckets plus width, height, vertical
+  velocity and grounded buckets.
+- Termination: grounded goal has priority; fall occurs below `y > 590`; AI
+  timeout at step 1200. Terminal reward is `+100` for Goal and `-40`
+  otherwise. Per-step reward includes `-0.01`, signed movement, walking
+  progress, jump cost, and `+4` for each newly landed gap.
+- Contract: schema 1, simulation `explicit-1`, level `himavanta-01`,
+  observation v2, reward v2, mapping v1.
+- DQN inference is input-major `8-64-64-6`, ReLU/ReLU/linear, with first-index
+  argmax tie-breaking. Policy import is capped at 16 MiB and validates the
+  complete contract before use.
+- The catalog scans `res://policies` and `user://policies`
+  (`catalog.gd`, `policy.gd`).
+
+### Godot script map (current, by function)
+
+- `environment.gd` — deterministic simulator only. No rendering, camera or UI.
+- `main.gd` (about 1292 lines) — application shell: menu, Human Play, Watch
+  AI, inspector, pause/settings, file/paste/upload policy import, HUD wiring,
+  effects-quality wiring, intro handling and episode resets.
+- `fantasy.gd` (about 716 lines) — shared theme, palette, fonts and the HUD
+  components described below.
+- `forest.gd` (about 313 lines) — level presentation: camera look-ahead,
+  scene construction, ambience/FX instantiation and victory/defeat staging.
+- `forest_ambience.gd` (about 400 lines) — decorative ambience and wildlife:
+  fireflies, leaves/petals, mist, sun rays, cloud wisps, waterfall overlays,
+  butterflies and the distant flock. It uses its own RNG and bounded counts,
+  is disabled/reduced by effects tier, respects Reduced motion, and never
+  modifies the simulator.
+- `fx_config.gd` / `fx_textures.gd` — effects quality tiers and procedural
+  textures. `hero_fx.gd`, `stone_fx.gd`, `platform_decor.gd` and
+  `foreground.gd` are presentation-only effects/decor.
+- `catalog.gd` / `policy.gd` — policy discovery, validation, storage and
+  read-only greedy inference.
+- `locales.gd` — English/Burmese translations routed through
+  TranslationServer, including the HUD journey label.
+- `controls.gd` / `touch_pad.gd` — keyboard and touch input.
+- `menu.gd`, `menu_button.gd`, `menu_forest.gd`, `menu_magic.gd`,
+  `menu_type.gd` — menu construction, buttons, forest/magic decoration and
+  font selection.
+- `dashboard.gd` / `plot.gd` — Watch AI statistics and plotting support.
+
+### HUD redesign (presentation only)
+
+The in-game HUD was polished with an Ori-inspired, premium presentation built
+from custom-drawn components in `fantasy.gd`. It is presentation-only: it
+does not modify physics, collision, progress calculation or rounding,
+observations, actions, rewards, termination, determinism or RL performance.
+It works in Human Play and Watch AI at 1x, 2x and 4x, and all decorative HUD
+nodes ignore mouse input.
+
+Components and factories:
+
+- `LevelEmblem` / `level_emblem()` — upper-left level emblem beside the
+  `LEVEL 01` kicker and `Himavanta Forest` level name. The emblem is 44 px;
+  kicker text is 11 px and the level name is 22 px.
+- `level_backdrop()` — a soft 300x84 gradient behind the level emblem. The
+  previous hard rectangular panel was removed.
+- `OrnamentalDivider` / `ornamental_divider()` — a 150 px ornamental divider
+  with a subtle shimmer.
+- `JourneyTrack` / `journey_track()` — upper-centre journey progress track:
+  slim gold track, luminous diamond marker, milestone ticks, Philosopher's
+  Stone destination at the right end and centred percentage text. Human Play
+  width is `clampf(hud.x * 0.22, 168, 248)`; the Watch AI dock uses 104 px.
+- `hud_text()` / `display_font()` — Cinzel serif for Latin display text and
+  the Myanmar font for Burmese, following the existing `menu_type.gd` pattern.
+
+Palette: `#F5E8C8`, `#D6B875`, `#FFF0B3`, `#8D8058`, `#142C27`, `#081B16`,
+`#FFF5D6`.
+
+Motion and behaviour:
+
+- Fade/slide level-enter animation through `_begin_level_enter()` in
+  `main.gd`.
+- Divider shimmer, breathing diamond marker, milestone pulses and a 100%
+  pulse.
+- Progress tweening: 0.25 s in Human Play; 0.08 s in Watch AI at 1x; snapped
+  (0.0 s) at 2x/4x to avoid tween spam.
+- Progress resets to zero on episode restart/reset.
+- Responsive/safe-area aware layout; Reduced motion disables decorative
+  animation.
+
+### Parallax and the distant mountain flock
+
+Parallax layers in `scenes/forest.tscn` (x scroll scales; y is 1 for all):
+Sky 0.05, MountainsFar 0.15, MountainsTemple 0.30, CanopyMist 0.50,
+CanopyTeal 0.65, ForestNear 0.78 and FoliageFrame 1.15 (foreground, z_index
+30). `Ambience` is a separate level-space node for most other wildlife/FX.
+
+The important depth lesson from implementation: birds intended to belong to
+the mountains must be parented into the mountain parallax layer, not left in
+flat level space. The flock is therefore parented under
+`MountainsFar/FlockLayer`; if that node is absent, `forest_ambience.gd`
+falls back to parenting under `Ambience`.
+
+Accepted final flock treatment (owner confirmed: "nice. it is okay now"):
+
+- Source sheet:
+  `raw_assets/Four-Phase Teal Bird Flight Sequence.png` (2172x724, four cells
+  of 543 px). A copy is also kept at
+  `godot-game/assets/creatures/flock-flight-sequence.png`.
+- Extracted frames: `godot-game/assets/creatures/flock-frame-0.png` through
+  `flock-frame-3.png`, each 485x152 with transparency. The white background
+  was keyed by darkness and all frames were union-cropped so the four flap
+  phases remain registered.
+- Colour/alpha: mid-teal treatment at roughly 82-85% of the source colour,
+  with a soft alpha ramp ending at 55 so birds are solid but not near-black.
+  Do not revert to the earlier near-black darkened frames, and do not make
+  the birds washed-out/transparent again.
+- Size/opacity on `MountainsFar/FlockLayer`: scale 0.21 / 0.16 for the two
+  flocks (about 102 px / 78 px wide), opacity 1.0 / 0.88, `z_index = 1`
+  within the layer. Individual birds should read as tiny distant specks over
+  the far ridge.
+- Motion: two flocks drift slowly rightward, bob gently, wrap around, and
+  flap at about 6 fps. The Low wildlife-off effects tier hides them; Reduced
+  motion pauses flap animation.
+- Iteration history, for context: first placed too large/transparent in level
+  space; then shrunk and faded against the mountains; then moved into the
+  MountainsFar parallax layer; then darkened too far (near-black) after a
+  transparency complaint; finally regenerated in mid-teal and reduced to
+  0.21/0.16, which was accepted.
+
+### Reserved teal-gold songbird (future story character)
+
+The teal-gold songbird is intentionally **not** ambient wildlife. The owner
+identified it as a likely future story-line character, so it must be kept
+reserved and not spawned as decoration.
+
+- Source sheets: `raw_assets/Teal-Gold Songbird Flight Sequence.png` and
+  `raw_assets/Teal and Gold Bird Flap Animation.png`.
+- The flight-sequence source was premultiplied against black. It was
+  correctly extracted by un-premultiplying alpha; an earlier naive black-key
+  attempt produced yellow spill and was discarded.
+- Extracted game assets: `godot-game/assets/creatures/songbird-frame-0.png`
+  through `songbird-frame-3.png` (512x512 transparent frames), plus
+  `teal-gold-songbird-flight.png` as the copied source sheet.
+- It was briefly spawned as an ambient animated bird, then removed at the
+  owner's direction. `forest_ambience.gd` now contains a comment marking the
+  songbird as reserved/not spawned. Do not re-add it as ambient wildlife;
+  use it only when a story/NPC role is designed.
+
+### Exports and current commands
+
+Export presets in `godot-game/export_presets.cfg` (6): Web, Android, iOS,
+macOS, Windows Desktop and Linux, exporting under `../builds/<preset>/`.
+Web is single-threaded and must be served over HTTP (`make w` serves
+`builds/Web` on port 8000). Android is `org.himavanta.zawgyi` (`make apk`,
+`make a`). Runnable platform/device verification remains separate from pack
+validation and should not be claimed unless actually tested.
+
+From `zawgyi-rl-platformer/`, with Godot 4.8 available (set `GODOT` to the
+macOS app path if `godot` is not on PATH):
+
+```sh
+make setup
+make run
+make train
+make train ALGORITHM=dqn STEPS=100000 AGENTS=2 SEED=11
+make w
+make apk
+
+"$GODOT" --headless --path godot-game --import
+"$GODOT" --headless --path godot-game --script tests/game.gd --quit-after 60
+cd ai-training
+python -m unittest discover -s tests
+python -m tests.parity
+```
+
+The game test prints `Game checks passed` and the two legacy-policy Goal
+lines (466 and 500 steps). The parity test requires Node with TypeScript
+support. Training defaults to `ai-training/experiments/`; explicit relative
+CLI paths resolve from the caller's current directory.
+
+### Verification status recorded by this update
+
+- Godot `--import` completed cleanly after the HUD, songbird-extraction,
+  flock and documentation changes.
+- `godot-game/tests/game.gd` passed (`Game checks passed`) after those
+  changes.
+- Flock frames were visually checked composited on a sky tone: clean edges,
+  aligned flap cycle, mid-teal distant silhouettes.
+- This documentation update itself was checked by confirming referenced paths
+  exist (scripts, scenes, tests, policies, presets, tools, raw assets,
+  extracted creature frames and the legacy database) and by re-running the
+  Godot game test.
+- Not verified by this update: live visual feel in the running game beyond
+  the owner's acceptance of the flock, audio, device layouts, platform
+  executables/signing, and long training runs. Those remain manual/platform
+  checks; do not claim them as verified.
+
+### Working conventions reaffirmed
+
+- Keep game code, assets, tests and outputs inside this game directory; keep
+  shared repository policy at the root. Read the nearest `AGENTS.md` before
+  modifying a game.
+- Protect saved policies, checkpoints, experiments, databases and research
+  data. Never delete research data or run destructive migrations without
+  explicit permission.
+- Preserve existing functionality unless explicitly asked to change it.
+  Make the smallest complete change and report discrepancies between docs
+  and code.
+- Documentation changes should be separate from code changes. Do not commit,
+  push or rewrite history unless explicitly asked.
 
 ## Preserved browser baseline
 
