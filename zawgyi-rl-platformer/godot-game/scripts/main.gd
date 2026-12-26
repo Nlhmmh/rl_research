@@ -126,6 +126,9 @@ func _clear_screen() -> void:
 	screen.reduced = settings.get_value("game", "reduced", false)
 	$UI.add_child(screen)
 	hud = Control.new()
+	# The HUD root spans the screen but must never consume taps itself,
+	# or buttons beneath it (Pause/Restart) starve. Children keep STOP.
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.pin(screen.safe, hud, Control.PRESET_FULL_RECT)
 	screen.safe.resized.connect(_resize_modal)
 	modal = null
@@ -226,8 +229,12 @@ func _touch() -> void:
 		return
 	var pads := Control.new()
 	pads.name = "Pads"
+	# Full-screen overlay added after the toolbar: keep it click-through so
+	# Pause/Restart stay reachable. Movement is tracked via _input instead.
+	pads.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.pin(hud, pads, Control.PRESET_FULL_RECT)
 	var left := HBoxContainer.new()
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_theme_constant_override("separation", 14)
 	screen.pin(pads, left, Control.PRESET_BOTTOM_LEFT)
 	for key: String in ["move_left", "move_right", "leap"]:
