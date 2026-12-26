@@ -63,14 +63,18 @@ prepare-export: check-platform check-godot
 	@mkdir -p "builds/$(PRESET)"
 
 build:
-	"$(GODOT)" --headless --path godot-game --export-release "$(PRESET)"
+	@if [ "$(PRESET)" = "Android" ]; then \
+		sh tools/export-android.sh "$(GODOT)" "$(PRESET)"; \
+	else \
+		"$(GODOT)" --headless --path godot-game --export-release "$(PRESET)"; \
+	fi
 
 pack:
 	"$(GODOT)" --headless --path godot-game --export-pack "$(PRESET)" "../builds/$(PRESET)/resources.zip"
 
 apk: check-godot
 	@mkdir -p builds/Android
-	"$(GODOT)" --headless --path godot-game --export-release Android
+	sh tools/export-android.sh "$(GODOT)" Android
 	@test -f builds/Android/Zawgyi.apk
 
 .PHONY: a

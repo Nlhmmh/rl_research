@@ -142,7 +142,7 @@ func label(parent: Control, content: String, pts := 16, color := IVORY, wrap := 
 func icon(item: Button, key: String, hint := "") -> void:
 	item.set_meta("glyph", key)
 	item.set_meta("hint_key", hint if hint else key)
-	item.add_theme_constant_override("icon_max_width", 19)
+	item.add_theme_constant_override("icon_max_width", 30 if DisplayServer.is_touchscreen_available() else 20)
 	item.icon = load("res://assets/ui/icons/%s.svg" % key)
 	item.tooltip_text = tr(hint if hint else key)
 	item.accessibility_name = item.tooltip_text
@@ -161,7 +161,9 @@ func button(parent: Control, title: String, callback: Callable, glyph := "", art
 	item.size_flags_vertical = SIZE_SHRINK_CENTER
 	item.custom_minimum_size = Vector2(40, 40)
 	if DisplayServer.is_touchscreen_available():
-		item.custom_minimum_size = Vector2(46, 46)
+		# Icon-only toolbar buttons (Pause/Restart, dialog utilities) get a
+		# full 52px target on touch screens instead of shrinking to fit.
+		item.custom_minimum_size = Vector2(58, 58) if glyph and title.is_empty() else Vector2(50, 50)
 	if glyph and title:
 		# One measured group, so the icon cannot drift to the edge of a wide button.
 		var group := stack(item, true, 6)

@@ -90,15 +90,15 @@ func build(screen: Fantasy, hud: Control, play: Callable, sound: Callable,
 			ui.motion(action.magic, "rise", "entrance", 0.0, 0.45, delay)
 		if not ai:
 			_space(center, 10)
-	var tools := ui.stack(self, true, 6)
+	var tools := ui.stack(self, true, 12)
 	ui.pin(self, tools, PRESET_TOP_RIGHT)
 	music = Choice.new(ui, tools, "Music", sound, "Music")
 	var globe := Choice.new(ui, tools, "Language", language, "Language", "မြန်မာ" if my else "EN")
 	globe.tooltip_text = tr("Language") + " → " + next_language
 	globe.accessibility_name = globe.tooltip_text
 	Choice.new(ui, tools, "Settings", settings, "MenuGear")
-	tools.offset_top = 6
-	tools.offset_right = -2
+	tools.offset_top = 10
+	tools.offset_right = -10
 	for button: Choice in tools.get_children():
 		button.mouse_entered.connect(button.highlight.bind(true))
 		button.focus_entered.connect(button.highlight.bind(true))
@@ -109,7 +109,9 @@ func build(screen: Fantasy, hud: Control, play: Callable, sound: Callable,
 	ui.appear(tools, 0.3, 0.45)
 	var fit := func() -> void:
 		var scale_factor := get_viewport().get_screen_transform().get_scale().x
-		var hit := clampf(44.0 / maxf(scale_factor, 0.1), 34, 66)
+		# At least 56 physical px on Android: dividing by the content scale
+		# keeps the target tappable on high-DPI phones (was 34 design px).
+		var hit := clampf(maxf(64.0 / maxf(scale_factor, 0.1), size.y * 0.11), 64, 110)
 		for button: Choice in tools.get_children():
 			button.fit_utility(hit)
 		tools.reset_size()

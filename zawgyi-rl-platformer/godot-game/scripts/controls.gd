@@ -27,9 +27,13 @@ func touch(event: InputEvent) -> void:
 		touches.erase(event.index)
 		if event is InputEventScreenTouch and not event.pressed:
 			return
+		# regions are the pads' own hit rects (already the touch target,
+		# larger than the visible disc). No extra grow: adjacent pads
+		# must never claim the same point.
 		for id: String in regions:
 			if regions[id].get_global_rect().has_point(event.position):
 				touches[event.index] = id
+				break
 
 
 func held(id: String) -> bool:

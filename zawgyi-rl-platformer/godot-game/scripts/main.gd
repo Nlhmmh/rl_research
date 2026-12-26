@@ -6,6 +6,7 @@ const Policy = preload("res://scripts/policy.gd")
 const Catalog = preload("res://scripts/catalog.gd")
 const TITLE := "Zawgyi: Quest for the Philosopher's Stone"
 const Fantasy = preload("res://scripts/fantasy.gd")
+const TouchPad = preload("res://scripts/touch_pad.gd")
 const Menu = preload("res://scripts/menu.gd")
 const FONT = Fantasy.FONT
 var settings_path := "user://settings.cfg"
@@ -226,6 +227,14 @@ func _touch() -> void:
 	var mobile := DisplayServer.is_touchscreen_available() or OS.has_feature("mobile")
 	if not settings.get_value("game", "touch", mobile):
 		return
+	# Visible discs stay in the 102/126 design range (1.5x), scaled gently
+	# with safe-area height; the hit rect is a separate, larger target centred
+	# on each disc (see TouchPad.setup) so thumbs have room to land.
+	var scale := clampf(screen.safe.size.y / 540.0, 1.0, 1.35)
+	var pad_px := 102.0 * scale
+	var jump_px := 126.0 * scale
+	var hit_px := pad_px + 12.0 * scale
+	var jump_hit_px := jump_px + 12.0 * scale
 	var pads := Control.new()
 	pads.name = "Pads"
 	# Full-screen overlay added after the toolbar: keep it click-through so
@@ -234,19 +243,21 @@ func _touch() -> void:
 	screen.pin(hud, pads, Control.PRESET_FULL_RECT)
 	var left := HBoxContainer.new()
 	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.add_theme_constant_override("separation", 14)
+	# Hit rect grows 6px per side beyond each disc, so a 2px hit gap
+	# leaves a 14px gap between the visible discs.
+	left.add_theme_constant_override("separation", 2.0 * scale)
+	# hud already sits inside screen.safe; bottom/edge margins come from there.
 	screen.pin(pads, left, Control.PRESET_BOTTOM_LEFT)
 	for key: String in ["move_left", "move_right", "leap"]:
-		var pad := Button.new()
-		pad.focus_mode = Control.FOCUS_NONE
-		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pad.custom_minimum_size = Vector2(68, 68)
-		screen.icon(pad, {"move_left":"Left", "move_right":"Right", "leap":"Jump"}[key])
-		pad.toggle_mode = true
-		pad.add_theme_stylebox_override("normal", screen.box(Color("081c1799"), Fantasy.EDGE, 4, 34))
-		pad.add_theme_stylebox_override("pressed", screen.box(Color("8e242bda"), Fantasy.GOLD, 4, 34))
+		var pad := TouchPad.new()
+		var visible := jump_px if key == "leap" else pad_px
+		var hit := jump_hit_px if key == "leap" else hit_px
+		pad.setup(key, visible, hit)
+		pad.reduced_motion = screen.reduced
 		if key == "leap":
+			pad.breathe_on = not screen.reduced
 			screen.pin(pads, pad, Control.PRESET_BOTTOM_RIGHT)
+			pad.start_breathe()
 		else:
 			left.add_child(pad)
 		controls.regions[key] = pad
@@ -401,6 +412,7 @@ func _reset_episode(start: bool) -> void:
 	if collapsed:
 		_collapse()
 	controls.clear()
+	_reset_pads()
 	env.reset()
 	if not watching:
 		notice.text = "Journey begins" if controls.regions or DisplayServer.is_touchscreen_available() else "Move with A/D or arrows. Jump with Space, W or Up."
@@ -470,6 +482,7 @@ func _leave_game() -> void:
 func _stop() -> void:
 	running = false
 	controls.clear()
+	_reset_pads()
 	_audio()
 	_refresh()
 
@@ -619,6 +632,12 @@ func _input(event: InputEvent) -> void:
 		return
 	if not forest:
 		return
+	# A released touch must clear its pad even when the game is no longer
+	# running (pause/restart already cleared state via _reset_pads).
+	if event is InputEventScreenTouch and not event.pressed:
+		controls.touch(event)
+		_pad_state()
+		return
 	if event.is_action_pressed("pause_game"):
 		pause()
 	elif event.is_action_pressed("restart"):
@@ -630,11 +649,24 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+func _reset_pads() -> void:
+	for key: String in controls.regions:
+		var pad: Control = controls.regions[key]
+		if "reset_visual" in pad:
+			pad.call("reset_visual")
+
+
 func _pad_state() -> void:
 	for key: String in controls.regions:
 		var pad: Control = controls.regions[key]
 		if pad is Button:
 			pad.set_pressed_no_signal(controls.held(key))
+		if "set_held" in pad:
+			var held := controls.held(key)
+			var was: bool = pad.get("pad_pressed")
+			pad.call("set_held", held)
+			if held and not was and not screen.reduced:
+				Input.vibrate_handheld(28)
 
 
 func _back() -> void:
@@ -691,6 +723,7 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
 		suspended = true
 		controls.clear()
+		_reset_pads()
 		if running:
 			pause()
 		if is_node_ready():
@@ -805,6 +838,7 @@ func _dialog(key: String, width: float, fill := Fantasy.DARK) -> BoxContainer:
 	_dismiss(false)
 	dialog_name = key
 	controls.clear()
+	_reset_pads()
 	_pad_state()
 	hud.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	hud.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED

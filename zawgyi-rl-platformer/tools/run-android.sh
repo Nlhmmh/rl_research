@@ -23,12 +23,23 @@ else
   done
   TARGET=$("$ADB" devices | awk '$2=="device" {print $1; exit}')
 fi
-if [ ! -f "$APK" ] || [ godot-game/project.godot -nt "$APK" ]; then
-  echo "Building APK..."
+# Rebuild whenever anything that ships inside the APK changed. Checking
+# only project.godot missed script/scene/asset/policy edits, so "make a"
+# kept reinstalling a stale APK. find exits 0 when no newer file is found.
+if [ ! -f "$APK" ] || [ -n "$(find godot-game/project.godot godot-game/export_presets.cfg godot-game/scenes godot-game/scripts godot-game/assets godot-game/policies -newer "$APK" 2>/dev/null | head -n 1)" ]; then
+  echo "Building APK (changed sources detected)..."
   make --no-print-directory apk
+else
+  echo "APK is up to date, installing existing build..."
 fi
 echo "Installing $APK on $TARGET..."
-"$ADB" -s "$TARGET" install -r "$APK"
+if ! "$ADB" -s "$TARGET" install -r "$APK"; then
+  # Signature mismatch (e.g. debug-signed copy already installed): the
+  # installed app is replaced wholesale, losing its local settings/data.
+  echo "Install failed (likely a signing mismatch); uninstalling the existing $PKG and retrying..." >&2
+  "$ADB" -s "$TARGET" uninstall "$PKG" || true
+  "$ADB" -s "$TARGET" install "$APK"
+fi
 "$ADB" -s "$TARGET" shell am start -n "$PKG/org.godotengine.godot.GodotApp" >/dev/null 2>&1 || \
   "$ADB" -s "$TARGET" shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
 echo "Launched $PKG on $TARGET."

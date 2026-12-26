@@ -26,7 +26,7 @@ func _init(screen: Fantasy, parent: BoxContainer, key: String, callback: Callabl
 	for state: String in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	var utility := not glyph.is_empty()
-	custom_minimum_size = Vector2(42, 42) if utility else Vector2(360, 48)
+	custom_minimum_size = Vector2(52, 52) if utility else Vector2(360, 48)
 	if utility:
 		tooltip_text = tr(key)
 		set_symbol(glyph)
@@ -56,7 +56,10 @@ func set_symbol(key: String) -> void:
 
 
 func fit_utility(hit: float) -> void:
-	icon_size = clampf(hit * 0.48, 16, 29)
+	icon_size = clampf(hit * 0.58, 24, 44)
+	surface.shadow_size = ceili(hit * 0.10)
+	surface.shadow_offset = Vector2(0, hit * 0.06)
+	surface.shadow_color = Color(0.02, 0.08, 0.05, 0.45)
 	var width := hit
 	if caption:
 		var padding := maxf(10, hit * 0.25)
@@ -86,7 +89,7 @@ func _press(down: bool) -> void:
 		ui.motion(magic, "press", "compression", 0.98 if down else 1.0, 0.1 if down else 0.14)
 		return
 	pivot_offset = size * 0.5
-	ui.motion(self, "press", "scale", Vector2.ONE * (0.98 if down else 1.0), 0.1 if down else 0.14)
+	ui.motion(self, "press", "scale", Vector2.ONE * (0.93 if down else 1.0), 0.1 if down else 0.14)
 
 
 func _activate() -> void:
@@ -97,9 +100,10 @@ func _activate() -> void:
 
 func _utility(active: float) -> void:
 	var fill := Type.SURFACE.lerp(Type.SURFACE.lightened(0.14), active)
-	surface.bg_color = Color(fill.darkened(0.2) if button_pressed else fill, 0.45 if disabled else 0.83)
-	surface.set_border_width_all(1 if has_focus() and active > 0 else 0)
-	surface.border_color = Color(Type.IVORY, active)
+	var base_fill := fill.lerp(Color("8e242b"), 0.55) if button_pressed else fill
+	surface.bg_color = Color(base_fill.darkened(0.2) if button_pressed else base_fill, 0.45 if disabled else 0.88)
+	surface.set_border_width_all(0 if disabled else 1)
+	surface.border_color = Color(Type.GOLD if button_pressed else Type.IVORY, 0.9 if button_pressed else 0.35 + active * 0.65)
 	draw_style_box(surface, Rect2(Vector2.ZERO, size))
 	var tint := Type.IVORY.lerp(Type.LIGHT, active)
 	tint.a = 0.55 if disabled else 1.0
