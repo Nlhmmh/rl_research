@@ -23,7 +23,7 @@ const LAND_SHAKE_VY := 300.0
 const FOOTSTEP_STEPS := 14
 const OFF_GROUND_STEPS := 10
 const STONE_HUM_RANGE := 260.0
-const FALLS_X := [150.0, 1075.0]
+const FALLS_X := [148.0, 1290.0]
 const FALLS_RANGE := 420.0
 const SFX_PLAYERS := ["Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "Land", "Footstep", "Skid", "Fall", "Timeout", "FallingWhistle", "GapCleared", "EpisodeStart"]
 const LOOP_PLAYERS := ["WaterfallLoop", "BirdsLoop", "StoneHumLoop"]
@@ -256,7 +256,7 @@ func render(env: Sim) -> void:
 				_play_sfx("Timeout")
 	else:
 		hero.scale = Vector2.ONE * 82 / 444
-		hero.offset = Vector2(0, -222)
+		hero.offset = Vector2(0, -196)
 		var pose := "walk" if env.vx else "idle"
 		if not env.grounded:
 			pose = "rise" if env.vy < 0 else "fall"

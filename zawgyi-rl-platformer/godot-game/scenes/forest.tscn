@@ -74,6 +74,8 @@ scroll_scale = Vector2(0.78, 1)
 texture = ExtResource("13")
 centered = false
 
+[node name="WaterfallLayer" type="Node2D" parent="ForestNear"]
+
 [node name="Ambience" type="Node2D" parent="."]
 script = ExtResource("4")
 

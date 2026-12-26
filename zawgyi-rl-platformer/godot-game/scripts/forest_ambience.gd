@@ -39,9 +39,9 @@ var _waterfalls: Array = []
 var _wildlife: Array = []
 var _time := 0.0
 
-# Waterfall centres measured in the flattened painting (2172x724, shown
-# scaled to 1550x540): left cascade and the temple-side cascade.
-const FALLS := [Vector2(150, 352), Vector2(1075, 330)]
+# Waterfall centres measured in forest-near.png (2172x724, scaled to
+# 1550x540) inside the ForestNear Parallax2D layer (scroll_scale 0.78).
+const FALLS := [Vector2(148, 378), Vector2(1290, 278)]
 
 func _ready() -> void:
 	_rng = RandomNumberGenerator.new()
@@ -221,13 +221,17 @@ func _build_clouds() -> void:
 
 # --- waterfalls -------------------------------------------------------------
 func _build_waterfalls() -> void:
+	var layer := get_parent().get_node_or_null("ForestNear/WaterfallLayer") as Node2D
 	for i in FALLS.size():
 		var base: Vector2 = FALLS[i]
 		var root := Node2D.new()
 		root.name = "Waterfall%d" % i
 		root.position = base
-		root.z_index = 2
-		add_child(root)
+		root.z_index = 0
+		if layer:
+			layer.add_child(root)
+		else:
+			add_child(root)
 		# Falling droplet streaks localised to the painted cascade.
 		var streaks := CPUParticles2D.new()
 		streaks.name = "Streaks"
@@ -250,7 +254,7 @@ func _build_waterfalls() -> void:
 		var mist := Sprite2D.new()
 		mist.texture = Tx.mist_puff()
 		mist.centered = true
-		mist.position = Vector2(0, 34)
+		mist.position = Vector2(0, 62)
 		mist.scale = Vector2(0.34, 0.3)
 		mist.modulate = Color("DFF4FF", 0.4)
 		mist.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -261,7 +265,7 @@ func _build_waterfalls() -> void:
 		splash.lifetime = 0.4
 		splash.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 		splash.emission_rect_extents = Vector2(15, 2)
-		splash.position = Vector2(0, 36)
+		splash.position = Vector2(0, 64)
 		splash.direction = Vector2(0, -1)
 		splash.spread = 55.0
 		splash.gravity = Vector2(0, 260)

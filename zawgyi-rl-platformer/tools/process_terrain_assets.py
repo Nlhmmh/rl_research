@@ -27,10 +27,10 @@ def save(im, sub, name):
     d = os.path.join(OUT, sub); os.makedirs(d, exist_ok=True)
     im.save(os.path.join(d, name)); print(sub+"/"+name, im.size)
 
-meadow = Image.open(os.path.join(SRC,"Seamless Pixel-Art Meadow Terrain Strip-2.png"))
-rock = Image.open(os.path.join(SRC,"Pixel-Art Mossy Rocky Cliff Tile-3.png"))
-ledge = Image.open(os.path.join(SRC,"Lush Pixel-Art Cliffside Ledge-4.png"))
-sheet = Image.open(os.path.join(SRC,"Himavanta Forest Asset Sheet-1.png")).convert("RGBA")
+meadow = Image.open(os.path.join(SRC,"meadow-terrain-strip.png"))
+rock = Image.open(os.path.join(SRC,"mossy-rocky-cliff-tile.png"))
+ledge = Image.open(os.path.join(SRC,"ledge-cliffside.png"))
+sheet = Image.open(os.path.join(SRC,"himavanta-forest-asset-sheet.png")).convert("RGBA")
 
 # Meadow surface: grass blades + soil rows (walk line at source ~y245)
 m = key_black(meadow).crop((0,168,2172,440))
