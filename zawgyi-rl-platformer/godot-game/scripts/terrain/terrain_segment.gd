@@ -43,7 +43,7 @@ static func build(x0: float, x1: float, floor_y: float, theme: Dictionary, asset
 		s.scale = Vector2.ONE * disp
 		s.position = Vector2(x0, soil_bottom - OVERLAP_PX)
 		s.modulate = theme.get("cliff_tint", Color.WHITE)
-		s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		seg.add_child(s)
 	# Original surface LAST (front): identical to pre-overhaul placement.
 	if layers.get("grass", true):
