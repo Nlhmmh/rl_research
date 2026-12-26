@@ -89,8 +89,8 @@ func _ready() -> void:
 			art.get_parent().add_child(extra)
 	get_viewport().size_changed.connect(fit)
 	fit()
-	# Grounded terrain (presentation only): foundations extend below the
-	# viewport, grass walk line aligns to Sim.FLOOR_Y; see terrain/.
+	# Grounded terrain (presentation only): one complete platform sprite per
+	# segment, surface line aligned to Sim.FLOOR_Y from measured anchors; see terrain/.
 	terrain = TerrainRendererC.build($Platforms, $Decor)
 	stone.sprite_frames = SpriteFrames.new()
 	clip(stone, "shine", STONE, 0, 9, 8)

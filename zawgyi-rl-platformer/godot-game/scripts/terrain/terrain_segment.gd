@@ -1,5 +1,8 @@
 class_name TerrainSegment
 extends Node2D
+## RETIRED (complete-platform integration): superseded by terrain_renderer.gd
+## one-sprite-per-segment rendering. Kept on disk for reference/recovery;
+## not preloaded or built at runtime. Do not re-enable modular assembly.
 ## One grounded segment: original platform surface + rocky foundation.
 ## - Surface is the ORIGINAL pre-overhaul artwork used verbatim:
 ##   grass-platform.png region (54,145,2063,449), offset.y=-217,

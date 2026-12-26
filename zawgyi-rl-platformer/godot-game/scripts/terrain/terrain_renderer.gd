@@ -1,77 +1,124 @@
 class_name TerrainRenderer
 extends Node2D
 ## Builds playable terrain from Sim.GROUND (presentation only).
-## Surface = ORIGINAL pre-overhaul grass-platform.png (clean, correct
-## proportions). Generated grass-surface.png is REJECTED (baked pale
-## background + oversized neon vegetation from a black-keyed meadow).
-## Decorative layers (vegetation/roots/vines/ruins/mist/log) default OFF
-## per critical-recovery spec: only surface + rock + cliff edges ship
-## until basic composition passes visual inspection. Rejected assets
-## stay on disk under assets/terrain/ but are not preloaded here.
-## Render order: Platforms (rock -> edges -> surface) before Decor;
-## Zawgyi is a later scene sibling, so terrain never covers him.
+## Complete-platform architecture: exactly one primary Sprite2D per ground
+## segment, using the fully-composed artwork in assets/terrain/platform-0*.png
+## (grass, soil, rock, roots, moss and cliff silhouette already painted in).
+## No modular assembly underneath: no repeated surface tiles, no separate
+## rocky foundations, cliff edges, vegetation, roots, vines or mist layers.
+##
+## Alignment: the simulator is authoritative. For each segment the sprite is
+## scaled uniformly (same factor on X and Y -- never stretched) by
+##   scale = (seg_end - seg_start) / (surface_right_px - surface_left_px)
+## using walkable-surface anchors measured from the alpha channel (see
+## PLATFORMS below), then positioned so the surface line lands exactly on
+## Sim.FLOOR_Y and the surface endpoints land on the segment ends:
+##   position = (seg_start - surface_left_px * scale,
+##               FLOOR_Y    - surface_y_px    * scale)
+## Attach in World/platform/screen units of the parent ($Platforms); no
+## extra world-to-render factor is applied here (the parent already renders
+## in simulator coordinates -- see forest.gd, which positions sprites at
+## env.x/env.y directly).
+##
+## Asset validation (Phase 1): all four sources are genuine RGBA with real
+## transparent surrounds (23-29% transparent pixels, transparent corners),
+## no opaque rectangles, no baked checkerboards. Runtime copies are verbatim
+## (no crop/resize -- uniform fit is done by the scale above, so artwork is
+## never distorted). Anchor measurement: median opaque-column top across the
+## surface run (grass blades above the line are decoration, not walk line);
+## endpoints from the contiguous opaque run at surface_y + 18px. Depths below
+## the floor at the fitted scale: 201-225px, so no floating undersides in the
+## normal viewport/camera range (camera Y is fixed at 270, view height 540).
+##
+## Debug: set OS environment ZAWGYI_TERRAIN_DEBUG=1 to draw segment bounds,
+## the collision floor, sprite bounds, surface anchors and scale per platform.
+## Off by default; never shown in production gameplay.
 
 const Sim = preload("res://scripts/environment.gd")
-const TTheme = preload("res://scripts/terrain/terrain_theme.gd")
-const Segment = preload("res://scripts/terrain/terrain_segment.gd")
-const Decor = preload("res://scripts/terrain/terrain_decor.gd")
 
-const LAYERS := {
-	"grass": true, "rock": true, "cliff_edges": true,
-	"vegetation": false, "roots": false, "vines": false,
-	"ruins": false, "mist": false, "log": false,
-}
+# Measured metadata per ground segment, in source-image pixels.
+const PLATFORMS := [
+	{
+		"texture": preload("res://assets/terrain/platforms/platform-01-forest-entrance.png"),
+		"surface_left_px": 18.0, "surface_right_px": 1033.0, "surface_y_px": 209.0,
+	},
+	{
+		"texture": preload("res://assets/terrain/platforms/platform-02-rocky-trail.png"),
+		"surface_left_px": 19.0, "surface_right_px": 1069.0, "surface_y_px": 147.0,
+	},
+	{
+		"texture": preload("res://assets/terrain/platforms/platform-03-root-sanctuary.png"),
+		"surface_left_px": 10.0, "surface_right_px": 1120.0, "surface_y_px": 120.0,
+	},
+	{
+		"texture": preload("res://assets/terrain/platforms/platform-04-alchemist-sanctuary.png"),
+		"surface_left_px": 7.0, "surface_right_px": 1267.0, "surface_y_px": 171.0,
+	},
+]
 
-const ASSETS := {
-	"grass_original": preload("res://assets/terrain/grass-platform.png"),
-	"grass": preload("res://assets/terrain/grass-platform.png"),
-	"rock": preload("res://assets/terrain/cliffs/cliff-foundation.png"),
-	"edge_l": preload("res://assets/terrain/cliffs/cliff-edge-left.png"),
-	"edge_r": preload("res://assets/terrain/cliffs/cliff-edge-right.png"),
-	# Rejected / disabled: cliff bodies (grass-topped, repetitive),
-	# roots spanning ravines, mist band with hard boundaries, oversized
-	# vegetation. Kept on disk; not loaded at runtime.
-	"bodies": [],
-	"roots": preload("res://assets/terrain/roots/ancient-roots-01.png"),
-	"vines": preload("res://assets/terrain/vegetation/hanging-vines-01.png"),
-	"fern1": preload("res://assets/terrain/vegetation/fern-01.png"),
-	"fern2": preload("res://assets/terrain/vegetation/fern-02.png"),
-	"flowers1": preload("res://assets/terrain/vegetation/flowers-01.png"),
-	"moss": preload("res://assets/terrain/vegetation/moss-rocks.png"),
-	"mushrooms": preload("res://assets/terrain/vegetation/mushrooms.png"),
-	"ruins": preload("res://assets/terrain/structures/ancient-ruins.png"),
-	"mist": preload("res://assets/terrain/atmosphere/ravine-mist.png"),
-}
+var _debug := false
+var _anchors: Array = []  # per-segment dictionaries kept for debug drawing
 
-var decor: TerrainDecor
-var _layers := {}
-
-static func _rng() -> RandomNumberGenerator:
-	var r := RandomNumberGenerator.new()
-	r.seed = 0x7E11A1 + 42
-	return r
-
-static func build(parent_platforms: Node, parent_decor: Node, layers: Dictionary = {}) -> TerrainRenderer:
+static func build(parent_platforms: Node, _parent_decor: Node, _layers: Dictionary = {}) -> TerrainRenderer:
+	# _parent_decor is accepted for call-site compatibility (forest.gd) but no
+	# longer used: terrain decor layers are retired with the modular renderer.
 	var t := TerrainRenderer.new()
 	t.name = "Terrain"
-	t._layers = LAYERS.duplicate()
-	for k in layers:
-		t._layers[k] = layers[k]
-	var rng := _rng()
+	t._debug = OS.has_feature("editor") or OS.get_environment("ZAWGYI_TERRAIN_DEBUG") == "1"
 	for i in Sim.GROUND.size():
 		var seg: Array = Sim.GROUND[i]
-		var built := Segment.build(float(seg[0]), float(seg[1]), Sim.FLOOR_Y, TTheme.theme_for(i), ASSETS, rng, t._layers, i)
-		built.name = "Segment%d" % i
-		built.z_index = 2
-		parent_platforms.add_child(built)
-	var d := Decor.build(ASSETS, rng, t._layers)
-	d.name = "TerrainDecor"
-	d.z_index = 4
-	d.visible = t._layers.get("vegetation", false) or t._layers.get("roots", false) or t._layers.get("vines", false) or t._layers.get("ruins", false) or t._layers.get("mist", false)
-	parent_decor.add_child(d)
-	t.decor = d
+		var meta: Dictionary = PLATFORMS[i]
+		var tex: Texture2D = meta["texture"]
+		var x0 := float(seg[0])
+		var x1 := float(seg[1])
+		var surface_left: float = meta["surface_left_px"]
+		var surface_right: float = meta["surface_right_px"]
+		var surface_y: float = meta["surface_y_px"]
+		var uniform_scale := (x1 - x0) / (surface_right - surface_left)
+		var holder := Node2D.new()
+		holder.name = "Platform%02d" % (i + 1)
+		holder.position = Vector2(x0 - surface_left * uniform_scale, Sim.FLOOR_Y - surface_y * uniform_scale)
+		holder.z_index = 2
+		var sprite := Sprite2D.new()
+		sprite.name = "TerrainSprite"
+		sprite.texture = tex
+		sprite.centered = false
+		sprite.scale = Vector2.ONE * uniform_scale
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		holder.add_child(sprite)
+		parent_platforms.add_child(holder)
+		t._anchors.append({
+			"index": i, "x0": x0, "x1": x1, "y": Sim.FLOOR_Y,
+			"holder_pos": holder.position, "scale": uniform_scale,
+			"tex_size": tex.get_size(),
+			"surface_left_px": surface_left, "surface_right_px": surface_right,
+			"surface_y_px": surface_y,
+		})
 	return t
 
-func apply_quality(new_tier: int, is_reduced: bool) -> void:
-	if is_instance_valid(decor):
-		decor.apply_quality(new_tier, is_reduced)
+func apply_quality(_new_tier: int, _is_reduced: bool) -> void:
+	# Complete sprites are static and cheap; nothing to degrade. Kept so
+	# forest.gd's effects-quality path keeps working unchanged.
+	pass
+
+func _draw() -> void:
+	if not _debug:
+		return
+	var font := ThemeDB.fallback_font
+	for a in _anchors:
+		var s: float = a["scale"]
+		var x0: float = a["x0"]
+		var x1: float = a["x1"]
+		var y: float = a["y"]
+		var hp: Vector2 = a["holder_pos"]
+		var ts: Vector2 = a["tex_size"]
+		draw_line(Vector2(x0, y), Vector2(x1, y), Color.RED, 1.5)
+		draw_rect(Rect2(hp, ts * s), Color.CYAN, false, 1.0)
+		var sl := Vector2(hp.x + float(a["surface_left_px"]) * s, y)
+		var sr := Vector2(hp.x + float(a["surface_right_px"]) * s, y)
+		draw_circle(sl, 3.0, Color.YELLOW)
+		draw_circle(sr, 3.0, Color.YELLOW)
+		draw_string(font, Vector2(x0, y - 6.0), "P%d scale=%.3f" % [int(a["index"]) + 1, s], HORIZONTAL_ALIGNMENT_LEFT, -1.0, 12, Color.WHITE)
+
+func _ready() -> void:
+	set_process(false)

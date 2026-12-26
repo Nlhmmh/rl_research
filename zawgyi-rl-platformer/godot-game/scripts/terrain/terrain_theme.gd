@@ -1,5 +1,8 @@
 class_name TerrainTheme
 extends RefCounted
+## RETIRED (complete-platform integration): superseded by terrain_renderer.gd
+## one-sprite-per-segment rendering. Kept on disk for reference/recovery;
+## not preloaded or built at runtime. Do not re-enable modular assembly.
 ## Surface tint is WHITE (original artwork unmodified). Only rock darkens per segment.
 const THEMES := [
 	{"name": "entrance", "tint": Color.WHITE, "cliff_tint": Color(0.96, 0.94, 0.88), "body": 0},

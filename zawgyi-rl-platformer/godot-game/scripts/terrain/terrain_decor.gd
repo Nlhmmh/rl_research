@@ -1,5 +1,8 @@
 class_name TerrainDecor
 extends Node2D
+## RETIRED (complete-platform integration): superseded by terrain_renderer.gd
+## one-sprite-per-segment rendering. Kept on disk for reference/recovery;
+## not preloaded or built at runtime. Do not re-enable modular assembly.
 ## Small, correctly-proportioned decorations (character is ~82px tall):
 ## flowers/mushrooms 10-20px, ferns 15-25px, roots/vines BELOW the surface
 ## on cliff faces only, ruins low at the final segment. Nothing spans a
