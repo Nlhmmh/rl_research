@@ -63,6 +63,11 @@ var web_input: JavaScriptObject
 var web_selected: JavaScriptObject
 var web_loaded: JavaScriptObject
 var web_reader: JavaScriptObject
+const FOREST_SFX := ["Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "Land", "Footstep", "Skid", "Fall", "Timeout", "FallingWhistle", "GapCleared", "EpisodeStart"]
+const FOREST_AUDIO := ["Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "Land", "Footstep", "Skid", "Fall", "Timeout", "FallingWhistle", "GapCleared", "EpisodeStart", "WaterfallLoop", "BirdsLoop", "StoneHumLoop"]
+var intro: Control
+var intro_done := true
+var intro_tween: Tween
 
 
 func _ready() -> void:
@@ -90,14 +95,19 @@ func _audio() -> void:
 		music.tooltip_text = tr("Music") + " · " + tr("Yes" if on else "No")
 		music.accessibility_name = music.tooltip_text
 	if forest:
-		forest.get_node("Pickup").volume_db = linear_to_db(maxf(0.0001, settings.get_value("game", "effects", 1.0)))
+		var effects_db := linear_to_db(maxf(0.0001, settings.get_value("game", "effects", 1.0)))
+		for name_id in FOREST_SFX:
+			forest.get_node(name_id).volume_db = effects_db
+		if forest.has_method("set_effects_volume"):
+			forest.call("set_effects_volume", effects_db)
 	$Music.stream_paused = (
 		suspended
 		or not settings.get_value("game", "music", true)
 		or (forest != null and not running)
 	)
 	if forest:
-		forest.get_node("Pickup").stream_paused = suspended
+		for name_id in FOREST_AUDIO:
+			forest.get_node(name_id).stream_paused = suspended
 		forest.process_mode = (
 			PROCESS_MODE_DISABLED
 			if suspended or (not running and not env.is_terminal())
@@ -116,7 +126,8 @@ func _clear_screen() -> void:
 	controls.clear()
 	controls.regions.clear()
 	if forest:
-		forest.get_node("Pickup").stop()
+		for name_id in FOREST_AUDIO:
+			forest.get_node(name_id).stop()
 		forest.queue_free()
 		forest = null
 	if screen:
@@ -409,6 +420,12 @@ func restart() -> void:
 
 func _reset_episode(start: bool) -> void:
 	_dismiss()
+	_skip_intro()
+	if forest:
+		forest.set("playback_speed", speed if watching else 1)
+		forest.call("apply_effects", _effects_tier(), screen.reduced)
+		if start and not screen.reduced and DisplayServer.get_name() != "headless":
+			_begin_intro()
 	if collapsed:
 		_collapse()
 	controls.clear()
@@ -596,7 +613,7 @@ func _refresh() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if not running or suspended:
+	if not running or suspended or not intro_done:
 		return
 	for i in range(speed if watching else 1):
 		env.step(policy.choose(env.observe()) if watching else controls.action())
@@ -634,6 +651,18 @@ func _input(event: InputEvent) -> void:
 		return
 	# A released touch must clear its pad even when the game is no longer
 	# running (pause/restart already cleared state via _reset_pads).
+	if not intro_done and event is InputEventMouseButton and event.pressed:
+		_skip_intro()
+		get_viewport().set_input_as_handled()
+		return
+	if not intro_done and event is InputEventScreenTouch and event.pressed:
+		_skip_intro()
+		get_viewport().set_input_as_handled()
+		return
+	if not intro_done and event is InputEventKey and event.pressed:
+		_skip_intro()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventScreenTouch and not event.pressed:
 		controls.touch(event)
 		_pad_state()
@@ -812,9 +841,87 @@ func _import_result(issue: String) -> void:
 func _exit_tree() -> void:
 	$Music.stop()
 	if is_instance_valid(forest):
-		forest.get_node("Pickup").stop()
+		for name_id in FOREST_AUDIO:
+			forest.get_node(name_id).stop()
 
 
+
+# --- visual overhaul: chapter intro + effects quality -----------------------
+# The intro is presentation only: _physics_process returns early while it is
+# up, so no simulation steps are consumed. It plays on every episode start
+# (Play Game entry and each Restart), is skippable by any input, and is
+# disabled entirely under Reduced motion.
+
+func _effects_tier() -> int:
+	return preload("res://scripts/fx_config.gd").from_setting(
+		settings.get_value("game", "effects_quality", "Medium"))
+
+func _begin_intro() -> void:
+	intro_done = false
+	if forest:
+		forest.call("set_intro_active", true)
+	var root := Control.new()
+	root.name = "Intro"
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.pin(hud, root, Control.PRESET_FULL_RECT)
+	intro = root
+	var column := screen.stack(root, false, 2)
+	screen.pin(root, column, Control.PRESET_CENTER)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var chapter := screen.label(column, "CHAPTER I", 15, Fantasy.GOLD)
+	var title := screen.label(column, "Himavanta Forest", 34, Fantasy.IVORY)
+	var sub := screen.label(column, "The beginning of an ancient journey", 15, Fantasy.GOLD)
+	for item: Label in [chapter, title, sub]:
+		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		item.modulate.a = 0.0
+	root.modulate.a = 1.0
+	if intro_tween and intro_tween.is_valid():
+		intro_tween.kill()
+	intro_tween = root.create_tween()
+	intro_tween.set_parallel(true)
+	intro_tween.tween_property(chapter, "modulate:a", 1.0, 0.5).set_delay(0.5)
+	intro_tween.tween_property(title, "modulate:a", 1.0, 0.6).set_delay(0.65)
+	intro_tween.tween_property(sub, "modulate:a", 1.0, 0.5).set_delay(0.9)
+	intro_tween.set_parallel(false)
+	intro_tween.tween_interval(0.55)
+	intro_tween.tween_property(root, "modulate:a", 0.0, 0.5)
+	intro_tween.tween_callback(_finish_intro)
+
+func _finish_intro() -> void:
+	if intro_done:
+		return
+	intro_done = true
+	if intro_tween and intro_tween.is_valid():
+		intro_tween.kill()
+	if is_instance_valid(intro):
+		intro.queue_free()
+	intro = null
+	if forest:
+		forest.call("set_intro_active", false)
+
+func _skip_intro() -> void:
+	if intro_done:
+		return
+	_finish_intro()
+
+func _quality_row(body: Control) -> void:
+	var row := _row(body, "Effects quality")
+	var current := _effects_tier()
+	for tier_name in ["Low", "Medium", "High"]:
+		var item := screen.button(row, tier_name, Callable())
+		item.custom_minimum_size.x = 76
+		item.toggle_mode = true
+		item.button_pressed = tier_name == ["Low", "Medium", "High"][current]
+		item.accessibility_name = tr("Effects quality") + " · " + tr(tier_name)
+		var picked_name: String = tier_name
+		item.toggled.connect(func(on: bool) -> void:
+			if not on:
+				return
+			_save("effects_quality", picked_name)
+			if forest:
+				forest.call("apply_effects", _effects_tier(), screen.reduced)
+			_settings()
+		)
 func _dismiss(animate := true) -> void:
 	if modal:
 		if animate and not screen.reduced:
@@ -909,6 +1016,7 @@ func _settings() -> void:
 			item.add_theme_stylebox_override("disabled", screen.box(Fantasy.FOREST, Fantasy.GOLD, 2))
 			item.add_theme_color_override("font_disabled_color", Fantasy.GOLD)
 	_section(body, "Display")
+	_quality_row(body)
 	_switch(body, "touch", "Touch controls", DisplayServer.is_touchscreen_available() or OS.has_feature("mobile"))
 	_switch(body, "reduced", "Reduced motion", false)
 	if not OS.has_feature("mobile") and not OS.has_feature("web") and DisplayServer.get_name() != "headless":
@@ -990,6 +1098,8 @@ func _switch(parent: Control, key: String, title: String, fallback: bool) -> voi
 			_save(key, on)
 			if key == "reduced":
 				screen.reduced = on
+				if forest:
+					forest.call("apply_effects", _effects_tier(), on)
 				if not forest:
 					menu()
 					_settings()

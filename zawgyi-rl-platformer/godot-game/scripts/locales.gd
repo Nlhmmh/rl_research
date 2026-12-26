@@ -127,7 +127,14 @@ const MY := {
 	"Paste JSON": "JSON ထည့်ရန်",
 	"Evaluation history": "စမ်းသပ်မှုမှတ်တမ်း",
 	"Recent rewards": "လတ်တလောဆုမှတ်များ",
-	"No history": "မှတ်တမ်းမရှိပါ"
+	"No history": "မှတ်တမ်းမရှိပါ",
+	"CHAPTER I": "အခန်း ၁",
+	"The beginning of an ancient journey": "ရှေးဟောင်းခရီးစဉ်တစ်ခု၏ အစ",
+	"Effects quality": "အထူးအကျိုးသက်ရောက်မှုများ",
+	"Low": "နိမ့်သော",
+	"Medium": "အလယ်အလတ်",
+	"High": "မြင့်သော",
+	"Tap to continue": "ဆက်လုပ်ရန် နှိပ်ပါ"
 }
 
 

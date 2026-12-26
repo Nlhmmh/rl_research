@@ -1,24 +1,105 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=27 format=3]
 
 [ext_resource type="Script" path="res://scripts/forest.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/backgrounds/himavanta-forest.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/parallax/sky.png" id="2"]
 [ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_stone_pickup.mp3" id="3"]
+[ext_resource type="Script" path="res://scripts/forest_ambience.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/hero_fx.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/stone_fx.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/platform_decor.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/foreground.gd" id="8"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/parallax/mountains-far.png" id="9"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/parallax/mountains-temple.png" id="10"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/parallax/canopy-mist.png" id="11"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/parallax/canopy-teal.png" id="12"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/parallax/forest-near.png" id="13"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/parallax/foliage-frame.png" id="14"]
+[ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_jump.mp3" id="15"]
+[ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_land.mp3" id="16"]
+[ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_footstep.mp3" id="17"]
+[ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_skid.mp3" id="18"]
+[ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_fall.mp3" id="19"]
+[ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_timeout.mp3" id="20"]
+[ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_falling_whistle.mp3" id="21"]
+[ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_gap_cleared.mp3" id="22"]
+[ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_episode_start.mp3" id="23"]
+[ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_waterfall_loop.mp3" id="24"]
+[ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_birds_loop.mp3" id="25"]
+[ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_stone_hum_loop.mp3" id="26"]
 
 [node name="Forest" type="Node2D"]
 script = ExtResource("1")
 
-[node name="Canopy" type="Parallax2D" parent="."]
-scroll_scale = Vector2(0.78, 1)
+[node name="Sky" type="Parallax2D" parent="."]
+scroll_scale = Vector2(0.05, 1)
 
-[node name="Trees" type="Sprite2D" parent="Canopy"]
+[node name="Art" type="Sprite2D" parent="Sky"]
 texture = ExtResource("2")
 centered = false
 
+[node name="MountainsFar" type="Parallax2D" parent="."]
+scroll_scale = Vector2(0.15, 1)
+
+[node name="Art" type="Sprite2D" parent="MountainsFar"]
+texture = ExtResource("9")
+centered = false
+
+[node name="MountainsTemple" type="Parallax2D" parent="."]
+scroll_scale = Vector2(0.30, 1)
+
+[node name="Art" type="Sprite2D" parent="MountainsTemple"]
+texture = ExtResource("10")
+centered = false
+
+[node name="CanopyMist" type="Parallax2D" parent="."]
+scroll_scale = Vector2(0.50, 1)
+
+[node name="Art" type="Sprite2D" parent="CanopyMist"]
+texture = ExtResource("11")
+centered = false
+
+[node name="CanopyTeal" type="Parallax2D" parent="."]
+scroll_scale = Vector2(0.65, 1)
+
+[node name="Art" type="Sprite2D" parent="CanopyTeal"]
+texture = ExtResource("12")
+centered = false
+
+[node name="ForestNear" type="Parallax2D" parent="."]
+scroll_scale = Vector2(0.78, 1)
+
+[node name="Art" type="Sprite2D" parent="ForestNear"]
+texture = ExtResource("13")
+centered = false
+
+[node name="Ambience" type="Node2D" parent="."]
+script = ExtResource("4")
+
 [node name="Platforms" type="Node2D" parent="."]
+
+[node name="Decor" type="Node2D" parent="."]
+script = ExtResource("7")
+
+[node name="StoneFx" type="Node2D" parent="."]
+script = ExtResource("6")
 
 [node name="Stone" type="AnimatedSprite2D" parent="."]
 
 [node name="Zawgyi" type="AnimatedSprite2D" parent="."]
+
+[node name="HeroFx" type="Node2D" parent="."]
+script = ExtResource("5")
+
+[node name="Foreground" type="Node2D" parent="."]
+script = ExtResource("8")
+
+[node name="FoliageFrame" type="Parallax2D" parent="."]
+scroll_scale = Vector2(1.15, 1)
+z_index = 30
+
+[node name="Art" type="Sprite2D" parent="FoliageFrame"]
+texture = ExtResource("14")
+centered = false
 
 [node name="Camera" type="Camera2D" parent="."]
 position = Vector2(480,270)
@@ -29,3 +110,45 @@ limit_top = 0
 
 [node name="Pickup" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("3")
+
+[node name="VictorySparkle" type="AudioStreamPlayer" parent="."]
+stream = "res://assets/audio/effects/zawgyi_victory_magic_sparkle.mp3"
+
+[node name="VictoryFanfare" type="AudioStreamPlayer" parent="."]
+stream = "res://assets/audio/effects/zawgyi_victory_fanfare.mp3"
+
+[node name="Jump" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("15")
+
+[node name="Land" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("16")
+
+[node name="Footstep" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("17")
+
+[node name="Skid" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("18")
+
+[node name="Fall" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("19")
+
+[node name="Timeout" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("20")
+
+[node name="FallingWhistle" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("21")
+
+[node name="GapCleared" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("22")
+
+[node name="EpisodeStart" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("23")
+
+[node name="WaterfallLoop" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("24")
+
+[node name="BirdsLoop" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("25")
+
+[node name="StoneHumLoop" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("26")
