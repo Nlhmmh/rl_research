@@ -1,0 +1,66 @@
+.DEFAULT_GOAL := help
+GODOT ?= $(or $(shell command -v godot),$(wildcard /Applications/Godot.app/Contents/MacOS/Godot),godot)
+export GODOT
+PYTHON ?= python3
+VENV := ai-training/.venv
+PY := $(VENV)/bin/python
+ALGORITHM ?= q-learning
+STEPS ?= 3000
+AGENTS ?= 1
+SEED ?= 11
+PLATFORM ?= web
+
+preset_web := Web
+preset_android := Android
+preset_ios := iOS
+preset_macos := macOS
+preset_windows := Windows Desktop
+preset_linux := Linux
+PRESET := $(preset_$(PLATFORM))
+
+.PHONY: help setup check-godot run train build pack check-platform
+help:
+	@printf '%s\n' \
+	  'make setup    Import Godot assets and install Python training dependencies' \
+	  'make run      Launch Zawgyi (Godot 4.8 only, no Python needed)' \
+	  'make train    Train Q-learning for 3000 steps with seed 11 and save charts' \
+	  'make train ALGORITHM=dqn STEPS=100000 AGENTS=2 SEED=11' \
+	  'make build    Export a release build to builds/ (requires 4.8 templates)' \
+	  'make build PLATFORM=macos    Choose web (default), android, ios, macos, windows or linux' \
+	  'make pack     Create a resource ZIP without a platform executable' \
+	  'Override GODOT and PYTHON with executable paths if needed.'
+
+check-godot:
+	@version=$$("$(GODOT)" --version) && case "$$version" in \
+	  4.8.*) exit 0 ;; esac; \
+	  echo 'Godot 4.8 required. Set GODOT to the editor executable.' >&2; exit 1
+
+setup: check-godot $(VENV)/.ready
+	"$(GODOT)" --headless --path godot-game --import
+
+$(VENV)/.ready: ai-training/requirements.txt
+	@test -x "$(PY)" || "$(PYTHON)" -m venv "$(VENV)"
+	"$(PY)" -m pip install -r "$<"
+	@touch "$@"
+
+run: check-godot
+	@test -f godot-game/.godot/uid_cache.bin || "$(GODOT)" --headless --path godot-game --import
+	"$(GODOT)" --path godot-game $(RUN_ARGS)
+
+train: check-godot $(VENV)/.ready
+	"$(PY)" ai-training/train.py --algorithm "$(ALGORITHM)" --steps "$(STEPS)" \
+	  --agents "$(AGENTS)" --seed "$(SEED)" --charts
+
+check-platform:
+	@test -n "$(PRESET)" || { echo 'Unknown PLATFORM. See make help.' >&2; exit 1; }
+
+build pack: prepare-export
+.PHONY: prepare-export
+prepare-export: check-platform check-godot
+	@mkdir -p "builds/$(PRESET)"
+
+build:
+	"$(GODOT)" --headless --path godot-game --export-release "$(PRESET)"
+
+pack:
+	"$(GODOT)" --headless --path godot-game --export-pack "$(PRESET)" "../builds/$(PRESET)/resources.zip"
