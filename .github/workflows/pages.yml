@@ -1,0 +1,89 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "zawgyi-rl-platformer/godot-game/**"
+      - ".github/workflows/pages.yml"
+      - "site/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: "4.8"
+      GODOT_RELEASE: stable
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot and templates
+        uses: actions/cache@v4
+        id: godot-cache
+        with:
+          path: godot-cache
+          key: godot-4.8-stable-v1
+
+      - name: Download Godot 4.8 and export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p godot-cache/templates-dir godot-cache/bin
+          curl -L --fail -o godot-cache/godot.zip "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          curl -L --fail -o godot-cache/templates.tpz "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz"
+          unzip -q godot-cache/godot.zip -d godot-cache/bin
+          unzip -q godot-cache/templates.tpz -d godot-cache/templates-dir
+
+      - name: Install templates and import project
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates/4.8.stable
+          cp godot-cache/templates-dir/templates/web_release.zip godot-cache/templates-dir/templates/web_nothreads_release.zip ~/.local/share/godot/export_templates/4.8.stable/
+          GODOT_BIN=$(find godot-cache/bin -name 'Godot*' -type f | head -1)
+          chmod +x "$GODOT_BIN"
+          "$GODOT_BIN" --headless --path zawgyi-rl-platformer/godot-game --import
+          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+
+      - name: Export Web build to /zawgyi/
+        run: |
+          mkdir -p _site/zawgyi
+          "$GODOT_BIN" --headless --path zawgyi-rl-platformer/godot-game --export-release Web ../../_site/zawgyi/index.html
+          test -f _site/zawgyi/index.html
+          test -f _site/zawgyi/index.wasm
+          ls -lh _site/zawgyi/
+
+      - name: Check deployed policies
+        run: |
+          ls -lh zawgyi-rl-platformer/godot-game/policies/
+          test -f zawgyi-rl-platformer/godot-game/policies/q.json
+          test -f zawgyi-rl-platformer/godot-game/policies/dqn.json
+
+      - name: Assemble site
+        run: |
+          cp -r site/. _site/
+          touch _site/.nojekyll
+          ls _site
+          ls _site/zawgyi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -3,3 +3,5 @@ android/
 build/
 .DS_Store
 policies/*.json
+!policies/q.json
+!policies/dqn.json

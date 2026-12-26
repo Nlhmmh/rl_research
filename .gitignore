@@ -28,3 +28,5 @@ dist/
 *.mobileprovision
 *.key
 export_credentials.cfg
+_site/
+godot-cache/
