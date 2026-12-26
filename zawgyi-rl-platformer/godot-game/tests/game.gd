@@ -7,12 +7,18 @@ func _initialize() -> void:
 
 func run() -> void:
 	var game: Node = load("res://scenes/main.tscn").instantiate()
+	game.settings_path = "user://ui-test-%d.cfg" % Time.get_ticks_usec()
 	root.add_child(game)
 	await process_frame
 	game.set_physics_process(false)
 	if TranslationServer.get_locale() != "my":
 		game.language()
 	await process_frame
+	var focus := InputEventKey.new()
+	focus.keycode = KEY_TAB
+	focus.pressed = true
+	game._input(focus)
+	assert(root.gui_get_focus_owner() != null)
 	assert(game.tr("Play Game") == "ဂိမ်းကစားရန်")
 	var text := TextLine.new()
 	var title: String = game.tr(game.TITLE)
@@ -25,6 +31,21 @@ func run() -> void:
 	Input.action_press("move_right")
 	game._physics_process(0)
 	assert(game.env.x == 83)
+	game.pause()
+	game._leave_game()
+	assert(game.dialog_name == "Leave this episode?")
+	game._back()
+	assert(game.dialog_name == "Paused")
+	game._settings()
+	assert(game.dialog_name == "Settings")
+	game._music()
+	var saved := ConfigFile.new()
+	assert(saved.load(game.settings_path) == OK)
+	assert(not saved.get_value("game", "music"))
+	game._back()
+	assert(game.dialog_name == "Paused" and not game.running)
+	game._back()
+	assert(game.running)
 	game.pause()
 	game._physics_process(0)
 	assert(game.env.steps == 1)
@@ -58,6 +79,25 @@ func run() -> void:
 	assert(game.toggle.get_parent().size.x <= 941)
 	game.select(0)
 	game.pause()
+	game._collapse()
+	assert(not game.dock.visible)
+	game._physics_process(0)
+	assert(game.env.steps == 1)
+	game._collapse()
+	game._policies()
+	assert(not game.running)
+	game._paste()
+	game._import_text("{}")
+	assert(game.dialog_name == "Error")
+	game._back()
+	game._back()
+	assert(game.running and game.env.steps == 1)
+	game._cycle()
+	assert(game.speed == 2)
+	game._cycle()
+	assert(game.speed == 4)
+	game._cycle()
+	assert(game.speed == 1)
 	for speed in [1, 2, 4]:
 		game.speed = speed
 		var before: int = game.env.steps
@@ -69,8 +109,18 @@ func run() -> void:
 	for i in range(301):
 		game._physics_process(0)
 	assert(game.result.visible)
+	var final_steps: int = game.env.steps
+	var window: Node = game.modal
+	game._final_details()
+	game._back()
+	game._physics_process(0)
+	assert(game.modal == window and game.env.steps == final_steps)
 	playback(game)
+	check_import(game)
 	game.language()
+	await process_frame
+	DirAccess.remove_absolute(game.settings_path)
+	game.queue_free()
 	await process_frame
 	print("Game checks passed")
 	quit()
@@ -94,3 +144,22 @@ func playback(game: Node) -> void:
 			assert((game.env.reason == "Goal") == data.evaluation.success)
 			assert(game.result.visible)
 		print(data.name, " ", game.env.reason, " ", game.env.steps)
+
+
+func check_import(game: Node) -> void:
+	var path := "user://ui-import-%d" % Time.get_ticks_usec()
+	assert(not DirAccess.dir_exists_absolute(path))
+	game.select(0)
+	game.catalog.folder_path = path
+	game._policies()
+	game._paste()
+	var source := "res://policies/dqn.json"
+	if not FileAccess.file_exists(source):
+		return
+	game._import_text(FileAccess.get_file_as_string(source))
+	assert(game.dialog_name == "Imported")
+	assert(game.policy.data.algorithm == "dqn")
+	var files := DirAccess.get_files_at(path)
+	assert(files.size() == 1)
+	DirAccess.remove_absolute(path.path_join(files[0]))
+	DirAccess.remove_absolute(path)

@@ -12,11 +12,12 @@ func result(data: Variant) -> String:
 	if not data:
 		return tr("Unavailable")
 	return (
-		"%s · %s · %s"
+		"%s · %s · %s · %.2f s"
 		% [
 			tr("Success" if data.success else "Failure"),
-			metric("Step", data.steps),
-			metric("Total", "%.2f" % data.reward)
+			metric("Step", int(data.steps)),
+			metric("Total", "%.2f" % data.reward),
+			data.steps * Sim.DT
 		]
 	)
 
@@ -74,7 +75,7 @@ func history(p: Dictionary) -> String:
 		return tr("No history")
 	return "\n".join(
 		[
-			p.name + " · " + p.algorithm + " · " + p.kind,
+			p.name + " · " + p.algorithm + " · " + tr(p.kind),
 			metric("Run", p.run),
 			metric("Agent", p.agent),
 			metric("Date", p.created),
@@ -83,7 +84,7 @@ func history(p: Dictionary) -> String:
 			metric("Episodes", p.get("episodes")),
 			metric("Duration", p.get("seconds")),
 			metric("Recorded best", result(p.get("best"))),
-			metric("Evaluation", result(p.get("evaluation"))),
+			metric("Final evaluation" if p.kind == "final" else "Evaluation", result(p.get("evaluation"))),
 			metric("Exploratory success rate", p.get("success_rate")),
 			metric("Recent rewards", p.get("rewards")),
 			metric("Evaluation history", history_rows(p)),
