@@ -32,51 +32,53 @@
 [node name="Forest" type="Node2D" unique_id=2139166480]
 script = ExtResource("1")
 
-[node name="Sky" type="Parallax2D" parent="." unique_id=1637510538]
-scroll_scale = Vector2(0.05, 1)
+[node name="DistantBackground" type="CanvasLayer" parent="."]
+layer = -2
+follow_viewport_enabled = false
 
-[node name="Art" type="Sprite2D" parent="Sky" unique_id=645622184]
+[node name="Sky" type="Node2D" parent="DistantBackground" unique_id=1637510538]
+
+[node name="Art" type="Sprite2D" parent="DistantBackground/Sky" unique_id=645622184]
 texture = ExtResource("2")
 centered = false
 
-[node name="MountainsFar" type="Parallax2D" parent="." unique_id=1205813188]
-scroll_scale = Vector2(0.15, 1)
+[node name="MountainsFar" type="Node2D" parent="DistantBackground" unique_id=1205813188]
 
-[node name="FlockLayer" type="Node2D" parent="MountainsFar" unique_id=977214442]
+[node name="FlockLayer" type="Node2D" parent="DistantBackground/MountainsFar" unique_id=977214442]
 
-[node name="Art" type="Sprite2D" parent="MountainsFar" unique_id=1230027002]
+[node name="Art" type="Sprite2D" parent="DistantBackground/MountainsFar" unique_id=1230027002]
 texture = ExtResource("9")
 centered = false
 
-[node name="MountainsTemple" type="Parallax2D" parent="." unique_id=200916177]
-scroll_scale = Vector2(0.3, 1)
+[node name="MountainsTemple" type="Node2D" parent="DistantBackground" unique_id=200916177]
 
-[node name="Art" type="Sprite2D" parent="MountainsTemple" unique_id=1906060211]
+[node name="Art" type="Sprite2D" parent="DistantBackground/MountainsTemple" unique_id=1906060211]
 texture = ExtResource("10")
 centered = false
 
-[node name="CanopyMist" type="Parallax2D" parent="." unique_id=849466705]
-scroll_scale = Vector2(0.5, 1)
+[node name="MidgroundBackground" type="CanvasLayer" parent="."]
+layer = -1
+follow_viewport_enabled = false
 
-[node name="Art" type="Sprite2D" parent="CanopyMist" unique_id=666805178]
+[node name="CanopyMist" type="Node2D" parent="MidgroundBackground" unique_id=849466705]
+
+[node name="Art" type="Sprite2D" parent="MidgroundBackground/CanopyMist" unique_id=666805178]
 texture = ExtResource("11")
 centered = false
 
-[node name="CanopyTeal" type="Parallax2D" parent="." unique_id=1930681848]
-scroll_scale = Vector2(0.65, 1)
+[node name="CanopyTeal" type="Node2D" parent="MidgroundBackground" unique_id=1930681848]
 
-[node name="Art" type="Sprite2D" parent="CanopyTeal" unique_id=1949624542]
+[node name="Art" type="Sprite2D" parent="MidgroundBackground/CanopyTeal" unique_id=1949624542]
 texture = ExtResource("12")
 centered = false
 
-[node name="ForestNear" type="Parallax2D" parent="." unique_id=297313408]
-scroll_scale = Vector2(0.78, 1)
+[node name="ForestNear" type="Node2D" parent="MidgroundBackground" unique_id=297313408]
 
-[node name="Art" type="Sprite2D" parent="ForestNear" unique_id=204910277]
+[node name="Art" type="Sprite2D" parent="MidgroundBackground/ForestNear" unique_id=204910277]
 texture = ExtResource("13")
 centered = false
 
-[node name="WaterfallLayer" type="Node2D" parent="ForestNear" unique_id=217433207]
+[node name="WaterfallLayer" type="Node2D" parent="MidgroundBackground/ForestNear" unique_id=217433207]
 
 [node name="Ambience" type="Node2D" parent="." unique_id=694308747]
 script = ExtResource("4")

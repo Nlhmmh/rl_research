@@ -40,7 +40,7 @@ var _wildlife: Array = []
 var _time := 0.0
 
 # Waterfall centres measured in forest-near.png (2172x724, scaled to
-# 1550x540) inside the ForestNear Parallax2D layer (scroll_scale 0.78).
+# 1550x540). Convert x to the uniform 3:1 sheet coordinates.
 const FALLS := [Vector2(148, 378), Vector2(1290, 278)]
 
 func _ready() -> void:
@@ -209,7 +209,7 @@ func _build_clouds() -> void:
 		c.name = "CloudWisp%d" % i
 		c.position = Vector2(_rng.randf_range(0, Sim.WIDTH), 40 + i * 26)
 		c.set_meta("speed", _rng.randf_range(2.0, 6.0))
-		add_child(c)
+		$"../DistantBackground/Sky".add_child(c)
 		var s := Sprite2D.new()
 		s.texture = Tx.mist_puff()
 		s.centered = true
@@ -221,19 +221,17 @@ func _build_clouds() -> void:
 
 # --- waterfalls -------------------------------------------------------------
 func _build_waterfalls() -> void:
-	var layer := get_parent().get_node_or_null("ForestNear/ZoomCompensation/WaterfallLayer") as Node2D
+	var layer := $"../MidgroundBackground/ForestNear/WaterfallLayer" as Node2D
 	for i in FALLS.size():
 		var base: Vector2 = FALLS[i]
 		var root := Node2D.new()
 		root.name = "Waterfall%d" % i
-		root.position = base
+		root.position = Vector2(base.x * 3.0 * Sim.HEIGHT / Sim.WIDTH, base.y)
 		root.z_index = 0
-		if layer:
-			layer.add_child(root)
-		else:
-			add_child(root)
+		layer.add_child(root)
 		# Falling droplet streaks localised to the painted cascade.
 		var streaks := CPUParticles2D.new()
+		streaks.local_coords = true
 		streaks.name = "Streaks"
 		streaks.amount = 22
 		streaks.lifetime = 0.55
@@ -260,6 +258,7 @@ func _build_waterfalls() -> void:
 		mist.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		root.add_child(mist)
 		var splash := CPUParticles2D.new()
+		splash.local_coords = true
 		splash.name = "Splash"
 		splash.amount = 8
 		splash.lifetime = 0.4
@@ -306,13 +305,10 @@ func _build_wildlife() -> void:
 		flock.set_meta("kind", "flock")
 		flock.set_meta("speed", _rng.randf_range(14.0, 20.0))
 		flock.set_meta("phase", _rng.randf_range(0, TAU))
-		flock.position = Vector2(_rng.randf_range(80, Sim.WIDTH - 260), 96.0 + i * 30.0)
+		flock.position = Vector2(660.0 + i * 400.0, 90.0 + i * 30.0)
 		flock.modulate.a = 1.0 - i * 0.12
-		var layer := get_parent().get_node_or_null("MountainsFar/ZoomCompensation/FlockLayer") as Node2D
-		if layer:
-			layer.add_child(flock)
-		else:
-			add_child(flock)
+		var layer := $"../DistantBackground/MountainsFar/FlockLayer" as Node2D
+		layer.add_child(flock)
 		var sprite := AnimatedSprite2D.new()
 		sprite.sprite_frames = SpriteFrames.new()
 		sprite.sprite_frames.add_animation("fly")
@@ -320,7 +316,7 @@ func _build_wildlife() -> void:
 		sprite.sprite_frames.set_animation_loop("fly", true)
 		for frame: Texture2D in FLOCK_FRAMES:
 			sprite.sprite_frames.add_frame("fly", frame)
-		sprite.scale = Vector2.ONE * (0.21 - i * 0.05)
+		sprite.scale = Vector2.ONE * (0.16 - i * 0.04)
 		sprite.play("fly")
 		flock.add_child(sprite)
 		_wildlife.append(flock)
@@ -400,8 +396,11 @@ func _process(delta: float) -> void:
 					spr.pause()
 			elif not spr.is_playing():
 				spr.play()
-			n.position.x = wrapf(n.position.x + float(n.get_meta("speed")) * delta, -200.0, Sim.WIDTH + 200.0)
-			n.position.y = clampf(n.position.y + sin(_time * 0.7 + phase) * 2.5 * delta, 60.0, 170.0)
+			var mountain := n.get_parent() as Node2D
+			var left := mountain.get_global_transform_with_canvas().affine_inverse().origin.x
+			var width := get_viewport_rect().size.x / mountain.global_scale.x
+			n.position.x = wrapf(n.position.x + float(n.get_meta("speed")) * delta, left - 45.0, left + width + 45.0)
+			n.position.y = 105.0 + 16.0 * sin(phase) + 5.0 * sin(_time * 0.7 + phase)
 			continue
 		var flap := sin(_time * (9.0 if n.get_meta("kind") == "butterfly" else 5.0) + phase)
 		for wing_node in n.get_children():

@@ -126,25 +126,14 @@ func _register_death_frames(frames: SpriteFrames, name_id: String, first: int, c
 		frames.add_frame(name_id, part)
 
 func _ready() -> void:
-	# Real multi-layer parallax from separated artwork (raw_assets ->
-	# assets/backgrounds/parallax). Every layer is a full-frame 2172x724
-	# sheet registered to the same composition; Parallax2D scroll_scale
-	# gives genuine depth. Copies tile sideways so wide windows show no
-	# edge. The old flattened backdrop is retired from the scene (kept
-	# on disk for the menu/other uses).
-	for layer_name in ["Sky", "MountainsFar", "MountainsTemple", "CanopyMist", "CanopyTeal", "ForestNear", "FoliageFrame"]:
-		var art: Sprite2D = get_node_or_null(layer_name + "/ZoomCompensation/Art") as Sprite2D
-		if art == null:
-			art = get_node(layer_name + "/Art") as Sprite2D
-		art.scale = Vector2(Sim.WIDTH, Sim.HEIGHT) / art.texture.get_size()
-		for side: float in [-2.0 * Sim.WIDTH, -Sim.WIDTH, Sim.WIDTH, 2.0 * Sim.WIDTH]:
-			# Mirror odd copies so sheet edges meet seamlessly when compensated
-			# layers shrink and copy boundaries enter the view.
-			var mirror_side := absi(int(side / Sim.WIDTH)) % 2 == 1
-			var extra: Sprite2D = art.duplicate()
-			extra.position = Vector2(side, 0)
-			extra.flip_h = mirror_side
-			art.get_parent().add_child(extra)
+	# Foreground remains in camera space with automatic horizontal scroll.
+	var frame: Sprite2D = $FoliageFrame/Art
+	frame.scale = Vector2.ONE * Sim.HEIGHT / frame.texture.get_height()
+	# The faster foreground scroll can cross the right edge near the goal.
+	var continuation := frame.duplicate() as Sprite2D
+	continuation.flip_h = true
+	continuation.position.x = frame.texture.get_width() * frame.scale.x
+	$FoliageFrame.add_child(continuation)
 	get_viewport().size_changed.connect(fit)
 	fit()
 	camera.set_reduced_motion(reduced_motion)

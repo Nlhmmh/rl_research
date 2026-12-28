@@ -1,93 +1,41 @@
 extends Node2D
-## Independent parallax zoom compensation + vertical parallax (presentation
-## only; never touches simulation, terrain geometry or the camera itself).
-##
-## Problem: the responsive camera (camera_controller.gd) zooms the whole
-## canvas, so distant scenery was magnified and cropped along with the
-## character. Fix: scale each layer by
-##   apparent_zoom = lerpf(1.0, gameplay_zoom, zoom_influence)
-##   compensation  = apparent_zoom / gameplay_zoom
-## so a layer with 0% influence keeps its original apparent size at any
-## gameplay zoom, and 100% follows the full zoom.
-##
-## IMPORTANT (flicker fix): compensation is applied to a plain Node2D
-## wrapper INSIDE each Parallax2D, never to the Parallax2D itself.
-## Parallax2D rewrites its own position from the camera transform while
-## moving; setting layer.position/scale from _process fought that rewrite
-## and one frame in ~18 rendered at the old offset (the old background
-## flashing over the compensated one). The wrapper is untouched by
-## Parallax2D, so the compensated composition is stable every frame.
-## Children moved into the wrapper (Art sprites, FlockLayer birds,
-## WaterfallLayer particles) keep their local transforms, so effects stay
-## attached to their artwork.
-##
-## Layers are scaled about a per-layer anchor_y (all sheets share one
-## registered composition): far layers anchor near the centre shifted
-## slightly down (dy) so snow peaks/clouds sit inside the frame; near
-## layers anchor low so their bottom edges never lift off frame. pad
-## guarantees a minimum apparent height so compensated layers always
-## cover the view vertically.
-##
-## Vertical scroll: scroll_scale.y gives depth-based vertical parallax
-## (distant layers barely move on jumps). The wrapper dy term cancels the
-## static shift Parallax2D introduces relative to its captured camera
-## home (270), keeping the horizon registered without exposing edges.
-
+## Independent canvases use logical viewport units. Only the foreground
+## uses automatic Parallax2D scrolling in the gameplay canvas.
 const Sim = preload("res://scripts/environment.gd")
-
-## name -> [horizontal scroll, vertical scroll, zoom influence, anchor_y, dy, pad]
+# Horizontal travel, vertical travel and gameplay zoom influence.
 const LAYERS := {
-	"Sky": [0.05, 0.00, 0.00, 270.0, -10.0, 1.04],
-	"MountainsFar": [0.15, 0.05, 0.10, 270.0, -78.0, 1.03],
-	"MountainsTemple": [0.30, 0.10, 0.20, 300.0, -30.0, 1.02],
-	"CanopyMist": [0.50, 0.20, 0.35, 360.0, 2.0, 1.01],
-	"CanopyTeal": [0.65, 0.35, 0.50, 440.0, 2.0, 1.00],
-	"ForestNear": [0.78, 0.65, 0.75, 500.0, 4.0, 1.00],
-	"FoliageFrame": [1.15, 1.00, 1.00, 270.0, 0.0, 1.00],
+	"DistantBackground/Sky": Vector3(0.05, 0.0, 0.0),
+	"DistantBackground/MountainsFar": Vector3(0.15, 0.0, 0.0),
+	"DistantBackground/MountainsTemple": Vector3(0.30, 0.05, 0.0),
+	"MidgroundBackground/CanopyMist": Vector3(0.50, 0.10, 0.10),
+	"MidgroundBackground/CanopyTeal": Vector3(0.65, 0.15, 0.20),
+	"MidgroundBackground/ForestNear": Vector3(0.78, 0.30, 0.40),
 }
-const ANCHOR_X := Sim.WIDTH * 0.5
-const CAMERA_HOME_Y := 270.0
 
-var _camera: Camera2D
-var _entries: Array = []  # {wrapper, v, influence, anchor_y, dy, pad}
+class Sheet:
+	var node: Node2D
+	var original: Transform2D
+	var travel: Vector3
+	var width: float
+
+var _sheets: Array[Sheet] = []
+@onready var _camera: Camera2D = $"../Camera"
 
 
 func _ready() -> void:
-	var parent := get_parent()
-	_camera = parent.get_node_or_null("Camera") as Camera2D
-	for layer_name in LAYERS:
-		var layer := parent.get_node_or_null(layer_name) as Parallax2D
-		if layer == null:
-			continue
-		var cfg: Array = LAYERS[layer_name]
-		layer.scroll_scale = Vector2(float(cfg[0]), float(cfg[1]))
-		# Wrap existing children in a compensation node (identity transform
-		# at setup, so reparenting changes nothing visually). Parallax2D
-		# never rewrites the wrapper, unlike its own position/scale.
-		var wrapper := Node2D.new()
-		wrapper.name = "ZoomCompensation"
-		layer.add_child(wrapper)
-		for child in layer.get_children():
-			if child != wrapper:
-				layer.remove_child(child)
-				wrapper.add_child(child)
-		_entries.append({
-			"wrapper": wrapper,
-			"v": float(cfg[1]),
-			"influence": float(cfg[2]),
-			"anchor_y": float(cfg[3]),
-			"dy": float(cfg[4]),
-			"pad": float(cfg[5]),
-		})
-	_apply()
+	# Run after ResponsiveCamera has smoothed its position and zoom.
+	process_priority = _camera.process_priority + 1
+	for path: String in LAYERS:
+		var sheet := Sheet.new()
+		sheet.node = get_parent().get_node(path)
+		sheet.original = sheet.node.transform
+		sheet.travel = LAYERS[path]
+		var art: Sprite2D = sheet.node.get_node("Art")
+		art.scale = Vector2.ONE * Sim.HEIGHT / art.texture.get_height()
+		sheet.width = art.texture.get_width() * art.scale.x
+		_sheets.append(sheet)
 	get_viewport().size_changed.connect(_apply)
-
-
-static func compensation(gameplay_zoom: float, influence: float) -> float:
-	if gameplay_zoom <= 0.0:
-		return 1.0
-	var apparent := lerpf(1.0, gameplay_zoom, clampf(influence, 0.0, 1.0))
-	return apparent / gameplay_zoom
+	_apply()
 
 
 func _process(_delta: float) -> void:
@@ -95,23 +43,22 @@ func _process(_delta: float) -> void:
 
 
 func _apply() -> void:
-	if _camera == null or _entries.is_empty():
+	var viewport := get_viewport_rect().size
+	if viewport.y <= 0.0:
 		return
-	var z := _camera.zoom.x
-	if z <= 0.0:
-		return
-	var vis_h := float(Sim.HEIGHT)
-	if _camera.has_method("visible_size"):
-		vis_h = (_camera.call("visible_size") as Vector2).y
-	else:
-		vis_h = get_viewport_rect().size.y / z
-	for entry in _entries:
-		var wrapper: Node2D = entry["wrapper"]
-		var comp := compensation(z, float(entry["influence"]))
-		comp = maxf(comp, vis_h * float(entry["pad"]) / float(Sim.HEIGHT) / z)
-		wrapper.scale = Vector2.ONE * comp
-		var anchor := Vector2(ANCHOR_X, float(entry["anchor_y"]))
-		var pos := (Vector2.ONE - Vector2.ONE * comp) * anchor
-		pos.y += float(entry["dy"])
-		pos.y -= (1.0 - float(entry["v"])) * (_camera.position.y - CAMERA_HOME_Y)
-		wrapper.position = pos
+	var center := _camera.get_screen_center_position()
+	var base := viewport.y / Sim.HEIGHT
+	# Expand can increase logical height on tablets. Remove that factor
+	# from the lens before blending it into the responsive sheet height.
+	var lens := _camera.zoom.x / base
+	for sheet in _sheets:
+		var rate := sheet.travel
+		var factor := maxf(viewport.x / sheet.width, base * lerpf(1.0, lens, rate.z))
+		var margin := (sheet.width * factor - viewport.x) * 0.5
+		var dx := (center.x - Sim.WIDTH * 0.5) * rate.x * factor
+		var dy := (Sim.HEIGHT * 0.5 - center.y) * rate.y * base
+		# Keep the lower canopy registered as the lens changes. The sky
+		# and peaks have no vertical travel or lens influence.
+		var extra_height := maxf(0.0, Sim.HEIGHT * factor - viewport.y)
+		var origin := Vector2(-margin - clampf(dx, -margin, margin), minf(0.0, dy - extra_height * 0.7))
+		sheet.node.transform = Transform2D(0.0, Vector2.ONE * factor, 0.0, origin) * sheet.original

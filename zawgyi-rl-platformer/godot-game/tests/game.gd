@@ -28,6 +28,7 @@ func run() -> void:
 		assert(game.FONT.has_char(ch.unicode_at(0)))
 	game.play(false)
 	await process_frame
+	check_background(game.forest)
 	Input.action_press("move_right")
 	game._physics_process(0)
 	assert(game.env.x == 83)
@@ -190,3 +191,24 @@ func check_dialog(game: Node, fraction: float) -> void:
 	var scroll: ScrollContainer = frame.find_children("*", "ScrollContainer", true, false)[0]
 	assert(frame.get_global_rect().encloses(scroll.get_global_rect()))
 	assert(not scroll.is_ancestor_of(game.footer))
+
+
+func check_background(forest: Node2D) -> void:
+	var camera: Camera2D = forest.get_node("Camera")
+	var controller := forest.get_node("ParallaxController")
+	var far: Node2D = forest.get_node("DistantBackground/MountainsFar")
+	var near: Node2D = forest.get_node("MidgroundBackground/ForestNear")
+	assert(far.has_node("FlockLayer/Flock0"))
+	assert(near.has_node("WaterfallLayer/Waterfall0"))
+	var initial := camera.zoom
+	controller.call("_apply")
+	var peaks := far.get_global_transform_with_canvas().get_scale()
+	var trees := near.get_global_transform_with_canvas().get_scale()
+	camera.zoom = initial * 1.5
+	controller.call("_apply")
+	assert(far.get_global_transform_with_canvas().get_scale().is_equal_approx(peaks))
+	var enlarged := near.get_global_transform_with_canvas().get_scale()
+	assert(enlarged.x > trees.x and enlarged.x < trees.x * 1.5)
+	camera.zoom = initial
+	controller.call("_apply")
+	assert(near.get_global_transform_with_canvas().get_scale().is_equal_approx(trees))
