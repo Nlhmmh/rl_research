@@ -135,7 +135,9 @@ const MY := {
 	"Low": "နိမ့်သော",
 	"Medium": "အလယ်အလတ်",
 	"High": "မြင့်သော",
-	"Tap to continue": "ဆက်လုပ်ရန် နှိပ်ပါ"
+	"Tap to continue": "ဆက်လုပ်ရန် နှိပ်ပါ",
+	"Rotate your device": "စက်ပစ္စည်းကို လှည့်ပါ",
+	"Please rotate your device to landscape to play.": "ဆက်ကစားရန် စက်ပစ္စည်းကို အလျားလိုက် လှည့်ပါ။"
 }
 
 

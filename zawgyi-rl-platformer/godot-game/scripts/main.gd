@@ -74,6 +74,7 @@ const FOREST_AUDIO := ["Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "La
 var intro: Control
 var intro_done := true
 var intro_tween: Tween
+var rotate_hint: Control
 
 
 func _ready() -> void:
@@ -148,13 +149,47 @@ func _clear_screen() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.pin(screen.safe, hud, Control.PRESET_FULL_RECT)
 	screen.safe.resized.connect(_resize_modal)
+	if not get_viewport().size_changed.is_connected(_update_rotate_hint):
+		get_viewport().size_changed.connect(_update_rotate_hint)
+	rotate_hint = _make_rotate_hint()
 	modal = null
 	dialog_name = ""
 	tab = ""
 	toggle = null
+	rotate_hint = null
 	tabs.clear()
 	collapsed = false
 	screen.appear(screen, 0.0, 0.28)
+
+
+func _make_rotate_hint() -> Control:
+	var root := Control.new()
+	root.name = "RotateHint"
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.visible = false
+	var dim := ColorRect.new()
+	dim.color = Fantasy.DARK
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(dim)
+	var column := screen.stack(root, false, 10)
+	screen.pin(root, column, Control.PRESET_CENTER)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.label(column, tr("Rotate your device"), 24, Fantasy.GOLD)
+	screen.label(column, tr("Please rotate your device to landscape to play."), 15, Fantasy.IVORY, true)
+	hud.add_child(root)
+	root.move_to_front()
+	_update_rotate_hint()
+	return root
+
+
+func _update_rotate_hint() -> void:
+	if not rotate_hint:
+		return
+	var size := get_viewport_rect().size
+	var portrait := size.x > 0.0 and size.y > size.x
+	rotate_hint.visible = bool(rotate_hint.get_meta("active", false)) and portrait and forest != null and not watching
 
 
 func _group(preset: Control.LayoutPreset, horizontal := true, gap := Fantasy.GAP) -> BoxContainer:
@@ -164,6 +199,8 @@ func _group(preset: Control.LayoutPreset, horizontal := true, gap := Fantasy.GAP
 
 
 func menu() -> void:
+	if rotate_hint:
+		rotate_hint.set_meta("active", false)
 	_clear_screen()
 	watching = false
 	catalog = Catalog.new()
@@ -209,6 +246,9 @@ func play(ai: bool) -> void:
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	_clear_screen()
 	watching = ai
+	if rotate_hint:
+		rotate_hint.set_meta("active", not ai)
+	_update_rotate_hint()
 	env.timed = ai
 	forest = Forest.instantiate()
 	add_child(forest)
@@ -518,6 +558,8 @@ func pause() -> void:
 	if running:
 		_pause_menu()
 	else:
+		if forest and forest.has_method("set_camera_frozen"):
+			forest.call("set_camera_frozen", false)
 		_dismiss()
 		controls.clear()
 		started = true
@@ -528,6 +570,8 @@ func pause() -> void:
 
 func _pause_menu() -> void:
 	_stop()
+	if forest and forest.has_method("set_camera_frozen"):
+		forest.call("set_camera_frozen", true)
 	var body := _dialog("Paused", 326 if DisplayServer.is_touchscreen_available() else 306)
 	screen.label(body, "Himavanta Forest", 14, Fantasy.MUTED)
 	var divider := ColorRect.new()

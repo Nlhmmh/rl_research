@@ -1,4 +1,4 @@
-[gd_scene load_steps=27 format=3]
+[gd_scene load_steps=28 format=3]
 
 [ext_resource type="Script" path="res://scripts/forest.gd" id="1"]
 [ext_resource type="Texture2D" path="res://assets/backgrounds/parallax/sky.png" id="2"]
@@ -24,6 +24,7 @@
 [ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_gap_cleared.mp3" id="22"]
 [ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_episode_start.mp3" id="23"]
 [ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_waterfall_loop.mp3" id="24"]
+[ext_resource type="Script" path="res://scripts/camera_controller.gd" id="27"]
 [ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_birds_loop.mp3" id="25"]
 [ext_resource type="AudioStream" path="res://assets/audio/effects/zawgyi_stone_hum_loop.mp3" id="26"]
 
@@ -107,10 +108,7 @@ centered = false
 
 [node name="Camera" type="Camera2D" parent="."]
 position = Vector2(480,270)
-position_smoothing_enabled = true
-position_smoothing_speed = 8.0
-limit_left = 0
-limit_top = 0
+script = ExtResource("27")
 
 [node name="Pickup" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("3")

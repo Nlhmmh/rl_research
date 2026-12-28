@@ -18,8 +18,8 @@ const STONE = preload("res://assets/objects/philosopher-stone.png")
 const EDGES := [0, 249, 497, 743, 989, 1238, 1478, 1715, 1950, 2172]
 const FEET := [476, 477, 478, 478, 450, 441, 439, 440]
 
-const LOOK_AHEAD := 56.0
-const LOOK_SPEED := 90.0
+# Camera tuning lives in camera_controller.gd (ResponsiveCamera): responsive
+# zoom, look-ahead, dead zones, world clamping. Presentation only.
 const CAMERA_Y := 270.0
 const LAND_SHAKE_VY := 300.0
 const FOOTSTEP_STEPS := 14
@@ -65,7 +65,8 @@ var playback_speed := 1
 
 var _prev := {"grounded": true, "vy": 0.0, "vx": 0.0, "steps": -1, "reason": ""}
 var _was_running := false
-var _look := 0.0
+var _camera_snap_pending := true
+var _camera_frozen := false
 var _land_offset := 0.0
 var _stone_base_y := 0.0
 var _celebrated := false
@@ -140,6 +141,7 @@ func _ready() -> void:
 			art.get_parent().add_child(extra)
 	get_viewport().size_changed.connect(fit)
 	fit()
+	camera.set_reduced_motion(reduced_motion)
 	# Grounded terrain (presentation only): one complete platform sprite per
 	# segment, surface line aligned to Sim.FLOOR_Y from measured anchors; see terrain/.
 	terrain = TerrainRendererC.build($Platforms, $Decor)
@@ -172,6 +174,8 @@ func _ready() -> void:
 func apply_effects(tier: int, is_reduced: bool) -> void:
 	effects_tier = tier
 	reduced_motion = is_reduced
+	if is_node_ready() and camera and camera.has_method("set_reduced_motion"):
+		camera.call("set_reduced_motion", is_reduced)
 	if not is_node_ready():
 		return
 	if terrain != null and terrain.has_method("apply_quality"):
@@ -188,8 +192,23 @@ func fit(vp := Vector2.ZERO) -> void:
 		vp = get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
 		return
-	camera.zoom = Vector2.ONE * (vp.y / Sim.HEIGHT)
-	view = vp / camera.zoom.x
+	# Responsive zoom is owned by camera_controller.gd (recomputed from
+	# the effective viewport on size_changed; no double stretch here).
+	if camera and camera.has_method("refresh_zoom_target"):
+		camera.call("refresh_zoom_target", false)
+	view = vp / camera.zoom.x if camera and camera.zoom.x > 0.0 else Vector2(Sim.WIDTH, Sim.HEIGHT)
+
+
+func set_camera_frozen(on: bool) -> void:
+	_camera_frozen = on
+	if camera and camera.has_method("set_frozen"):
+		camera.call("set_frozen", on)
+
+
+func camera_visible_size() -> Vector2:
+	if camera and camera.has_method("visible_size"):
+		return camera.call("visible_size")
+	return view
 
 func align_feet() -> void:
 	if hero.animation == &"lose":
@@ -232,12 +251,14 @@ func set_intro_active(on: bool) -> void:
 	_intro_active = on
 	if on:
 		hero_fx.call("reset_effects")
-		camera.reset_smoothing()
+		_camera_snap_pending = true
+		if camera and camera.has_method("reset_smoothing_state"):
+			camera.call("reset_smoothing_state")
 
 func _fog_reset() -> void:
 	_prev = {"grounded": true, "vy": 0.0, "vx": 0.0, "steps": -1, "reason": ""}
 	_was_running = false
-	_look = 0.0
+	_camera_snap_pending = true
 	_land_offset = 0.0
 	_celebrated = false
 	_prev_gaps = 0
@@ -245,7 +266,8 @@ func _fog_reset() -> void:
 	_steps_since_footstep = 0
 	_whistled = false
 	hero_fx.call("reset_effects")
-	camera.zoom = Vector2.ONE * (get_viewport_rect().size.y / Sim.HEIGHT) if get_viewport_rect().size.y > 0 else camera.zoom
+	if camera and camera.has_method("reset_smoothing_state"):
+		camera.call("reset_smoothing_state")
 
 # --- dedicated ravine falling-death presentation -------------------------
 # Presentation-only state. The simulator has already terminated at the
@@ -445,22 +467,22 @@ func render(env: Sim) -> void:
 	var prev_vx: float = _prev["vx"]
 	var prev_vy: float = _prev["vy"]
 	# --- camera presentation (never feeds back into the simulation) ---
-	var target_look := 0.0
-	if env.vx != 0.0 and not reduced_motion:
-		target_look = LOOK_AHEAD * signf(env.vx)
-	_look = move_toward(_look, target_look, LOOK_SPEED / 60.0 if playback_speed == 1 else LOOK_SPEED * float(playback_speed) / 60.0)
-	camera.position.x = (
-		Sim.WIDTH * 0.5 if view.x >= Sim.WIDTH
-		else clampf(env.x + _look, half, Sim.WIDTH - half))
-	camera.position.y = CAMERA_Y if _intro_active else CAMERA_Y
+	# ResponsiveCamera owns zoom/look-ahead/dead-zones/clamping and
+	# smooths in its own _process; render() only feeds it a target.
+	var snap_now := _camera_snap_pending or env.steps == 0 or _intro_active
+	if camera and camera.has_method("set_follow_target"):
+		camera.call("set_follow_target", Vector2(env.x, env.y), env.vx, env.grounded, maxi(playback_speed, 1), snap_now)
+	if snap_now:
+		_camera_snap_pending = false
+	view = camera_visible_size()
 	if not _fall_death_active:
 		hero.position = Vector2(env.x, minf(env.y, Sim.HEIGHT - 12))
 		hero.flip_h = env.vx < 0
 	stone.visible = env.reason != "Goal"
 	stone_fx.visible = env.reason != "Goal"
 	if env.steps == 0:
-		camera.reset_smoothing()
-		camera.zoom = Vector2.ONE * (get_viewport_rect().size.y / Sim.HEIGHT) if get_viewport_rect().size.y > 0 else camera.zoom
+		if camera and camera.has_method("reset_smoothing_state"):
+			camera.call("reset_smoothing_state")
 		for name_id in SFX_PLAYERS:
 			_sfx(name_id).stop()
 		_episode_started = false
@@ -475,6 +497,8 @@ func render(env: Sim) -> void:
 		# must not override it.
 		pass
 	elif env.reason == "Goal":
+		if camera and camera.has_method("begin_victory_zoom"):
+			camera.call("begin_victory_zoom")
 		hero.scale = Vector2.ONE * 82 / 362
 		hero.offset = Vector2(60, -156)
 		hero.play("win")
