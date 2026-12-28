@@ -464,7 +464,9 @@ func render(env: Sim) -> void:
 	# --- camera presentation (never feeds back into the simulation) ---
 	# ResponsiveCamera owns zoom/look-ahead/dead-zones/clamping and
 	# smooths in its own _process; render() only feeds it a target.
-	var snap_now := _camera_snap_pending or env.steps == 0 or _intro_active
+	# Snap once when the intro starts (pending is set by set_intro_active),
+	# then follow smoothly: the player may already be moving under it.
+	var snap_now := _camera_snap_pending or env.steps == 0
 	if camera and camera.has_method("set_follow_target"):
 		camera.call("set_follow_target", Vector2(env.x, env.y), env.vx, env.grounded, maxi(playback_speed, 1), snap_now)
 	if snap_now:

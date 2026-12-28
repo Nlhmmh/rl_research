@@ -738,7 +738,10 @@ func _fall_death_pending() -> bool:
 
 
 func _physics_process(_delta: float) -> void:
-	if not running or suspended or not intro_done:
+	# Human play keeps simulating under the chapter intro (movement,
+	# leap and touch pads all work while it is showing); only AI
+	# watching waits for it to finish.
+	if not running or suspended or (not intro_done and watching):
 		# After a terminal episode the simulation stops, but the
 		# ravine-death presentation may still be running. Keep the
 		# refresh loop alive so the result dialog waits for the
@@ -790,20 +793,13 @@ func _input(event: InputEvent) -> void:
 		return
 	if not forest:
 		return
+	# While the intro is up, nothing dismisses it: every input falls
+	# through to the normal handling below, so movement/leap register
+	# and play underneath while the timed fade runs out. (No skip path
+	# here at all: a pad click arrives as a mouse button, not a touch,
+	# and used to slip past the movement exemption and hide the intro.)
 	# A released touch must clear its pad even when the game is no longer
 	# running (pause/restart already cleared state via _reset_pads).
-	if not intro_done and event is InputEventMouseButton and event.pressed:
-		_skip_intro()
-		get_viewport().set_input_as_handled()
-		return
-	if not intro_done and event is InputEventScreenTouch and event.pressed:
-		_skip_intro()
-		get_viewport().set_input_as_handled()
-		return
-	if not intro_done and event is InputEventKey and event.pressed:
-		_skip_intro()
-		get_viewport().set_input_as_handled()
-		return
 	if event is InputEventScreenTouch and not event.pressed:
 		controls.touch(event)
 		_pad_state()
@@ -989,9 +985,12 @@ func _exit_tree() -> void:
 
 # --- visual overhaul: chapter intro + effects quality -----------------------
 # The intro is presentation only: _physics_process returns early while it is
-# up, so no simulation steps are consumed. It plays on every episode start
-# (Play Game entry and each Restart), is skippable by any input, and is
-# disabled entirely under Reduced motion.
+# up; human play simulates normally underneath it (see _physics_process),
+# so the player can already move. It plays on every episode start
+# (Play Game entry and each Restart), runs its full ~3 s fade, and is
+# disabled entirely under Reduced motion. It is never dismissed by
+# input: _input falls through to normal handling while it is up, and
+# only the timed tween (or an episode reset) ends it.
 
 func _effects_tier() -> int:
 	return preload("res://scripts/fx_config.gd").from_setting(
@@ -1024,7 +1023,7 @@ func _begin_intro() -> void:
 	intro_tween.tween_property(title, "modulate:a", 1.0, 0.6).set_delay(0.65)
 	intro_tween.tween_property(sub, "modulate:a", 1.0, 0.5).set_delay(0.9)
 	intro_tween.set_parallel(false)
-	intro_tween.tween_interval(0.55)
+	intro_tween.tween_interval(2.1)  # total intro: 1.4s in + 2.1s hold + 0.5s out = 4.0s
 	intro_tween.tween_property(root, "modulate:a", 0.0, 0.5)
 	intro_tween.tween_callback(_finish_intro)
 
