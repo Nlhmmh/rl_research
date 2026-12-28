@@ -13,9 +13,9 @@ config_version=5
 config/name="Zawgyi: Quest for the Philosopher's Stone"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
-config/icon="res://assets/branding/alchemist-emblem.png"
-boot_splash/show_image=false
 boot_splash/bg_color=Color(0.5701, 0.5922, 0.4966, 1)
+boot_splash/show_image=false
+config/icon="res://assets/branding/alchemist-emblem.png"
 
 [display]
 
@@ -27,7 +27,7 @@ window/stretch/aspect="expand"
 [rendering]
 
 textures/canvas_textures/default_texture_filter=0
-environment/defaults/default_clear_color=Color(0.5701, 0.5922, 0.4966, 1)
-textures/vram_compression/import_etc2_astc=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.5701, 0.5922, 0.4966, 1)

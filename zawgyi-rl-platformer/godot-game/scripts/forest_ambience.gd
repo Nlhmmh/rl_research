@@ -221,7 +221,7 @@ func _build_clouds() -> void:
 
 # --- waterfalls -------------------------------------------------------------
 func _build_waterfalls() -> void:
-	var layer := get_parent().get_node_or_null("ForestNear/WaterfallLayer") as Node2D
+	var layer := get_parent().get_node_or_null("ForestNear/ZoomCompensation/WaterfallLayer") as Node2D
 	for i in FALLS.size():
 		var base: Vector2 = FALLS[i]
 		var root := Node2D.new()
@@ -306,9 +306,9 @@ func _build_wildlife() -> void:
 		flock.set_meta("kind", "flock")
 		flock.set_meta("speed", _rng.randf_range(14.0, 20.0))
 		flock.set_meta("phase", _rng.randf_range(0, TAU))
-		flock.position = Vector2(_rng.randf_range(80, Sim.WIDTH - 260), 120.0 + i * 34.0)
+		flock.position = Vector2(_rng.randf_range(80, Sim.WIDTH - 260), 96.0 + i * 30.0)
 		flock.modulate.a = 1.0 - i * 0.12
-		var layer := get_parent().get_node_or_null("MountainsFar/FlockLayer") as Node2D
+		var layer := get_parent().get_node_or_null("MountainsFar/ZoomCompensation/FlockLayer") as Node2D
 		if layer:
 			layer.add_child(flock)
 		else:
@@ -325,6 +325,15 @@ func _build_wildlife() -> void:
 		flock.add_child(sprite)
 		_wildlife.append(flock)
 
+## Apparent-size guard for decorative world-space particles: counter the
+## responsive camera zoom so sparkles/petals keep their design size.
+func fx_zoom_inverse() -> float:
+	var cam := get_parent().get_node_or_null("Camera") as Camera2D
+	if cam != null and cam.zoom.x > 0.0:
+		return 1.0 / cam.zoom.x
+	return 1.0
+
+
 func apply_quality(new_tier: int, is_reduced: bool) -> void:
 	tier = new_tier
 	reduced = is_reduced
@@ -333,15 +342,21 @@ func apply_quality(new_tier: int, is_reduced: bool) -> void:
 	var mult := 0.35 if is_reduced else 1.0
 	if is_instance_valid(_fireflies):
 		_fireflies.amount = int(round(float(Fx.ambient_particles(tier)) * mult))
-		_fireflies.scale_amount_min = 0.6 * Fx.particle_scale(tier)
-		_fireflies.scale_amount_max = 1.6 * Fx.particle_scale(tier)
+		_fireflies.scale_amount_min = 0.6 * Fx.particle_scale(tier) * fx_zoom_inverse()
+		_fireflies.scale_amount_max = 1.6 * Fx.particle_scale(tier) * fx_zoom_inverse()
 	var low := get_node_or_null("FirefliesLow") as CPUParticles2D
 	if low:
 		low.amount = int(round(float(Fx.ambient_particles(tier)) * 0.7 * mult))
+		low.scale_amount_min = 0.5 * Fx.particle_scale(tier) * fx_zoom_inverse()
+		low.scale_amount_max = 1.2 * Fx.particle_scale(tier) * fx_zoom_inverse()
 	if _petals:
 		_petals.amount = int(round(float(Fx.petal_amount(tier)) * mult))
+		_petals.scale_amount_min = 0.8 * fx_zoom_inverse()
+		_petals.scale_amount_max = 1.5 * fx_zoom_inverse()
 	if _leaves:
 		_leaves.amount = int(round(float(Fx.petal_amount(tier)) * 0.8 * mult))
+		_leaves.scale_amount_min = 0.8 * fx_zoom_inverse()
+		_leaves.scale_amount_max = 1.5 * fx_zoom_inverse()
 	for i in _mist_bands.size():
 		(_mist_bands[i] as Node2D).visible = i < Fx.mist_layers(tier) or is_reduced and i == 0
 	for r in _rays:
@@ -386,7 +401,7 @@ func _process(delta: float) -> void:
 			elif not spr.is_playing():
 				spr.play()
 			n.position.x = wrapf(n.position.x + float(n.get_meta("speed")) * delta, -200.0, Sim.WIDTH + 200.0)
-			n.position.y += sin(_time * 0.7 + phase) * 2.5 * delta
+			n.position.y = clampf(n.position.y + sin(_time * 0.7 + phase) * 2.5 * delta, 60.0, 170.0)
 			continue
 		var flap := sin(_time * (9.0 if n.get_meta("kind") == "butterfly" else 5.0) + phase)
 		for wing_node in n.get_children():
