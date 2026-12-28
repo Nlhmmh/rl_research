@@ -9,6 +9,8 @@ const Fantasy = preload("res://scripts/fantasy.gd")
 const TouchPad = preload("res://scripts/touch_pad.gd")
 const Menu = preload("res://scripts/menu.gd")
 const FONT = Fantasy.FONT
+const LEVEL_CONTENT_OFFSET := Vector2(20, 20) - Fantasy.SAFE_MARGIN
+const ChapterIntro = preload("res://scripts/chapter_intro.gd")
 var settings_path := "user://settings.cfg"
 var settings := ConfigFile.new()
 var controls := preload("res://scripts/controls.gd").new()
@@ -71,9 +73,17 @@ var web_loaded: JavaScriptObject
 var web_reader: JavaScriptObject
 const FOREST_SFX := ["Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "Land", "Footstep", "Skid", "Fall", "Timeout", "FallingWhistle", "GapCleared", "EpisodeStart"]
 const FOREST_AUDIO := ["Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "Land", "Footstep", "Skid", "Fall", "Timeout", "FallingWhistle", "GapCleared", "EpisodeStart", "WaterfallLoop", "BirdsLoop", "StoneHumLoop"]
-var intro: Control
+var intro: ChapterIntro
 var intro_done := true
-var intro_tween: Tween
+var intro_skip_requested := false
+var intro_full_pending := false
+var notice_deferred := false
+var music_fade: Tween
+var chime_tween: Tween
+var _music_dipped := false
+var _input_hold := false
+var _hold_index := -1
+var _hold_key := -1
 var rotate_hint: Control
 
 
@@ -95,7 +105,9 @@ func _save(key: String, value: Variant) -> void:
 
 
 func _audio() -> void:
-	$Music.volume_db = -12 + linear_to_db(maxf(0.0001, settings.get_value("game", "volume", 1.0)))
+	$Music.volume_db = _music_db()
+	if not intro_done:
+		$Music.volume_db = _music_db() - 7.0
 	if not forest and is_instance_valid(music):
 		var on: bool = settings.get_value("game", "music", true)
 		music.set_symbol("Music" if on else "Muted")
@@ -123,6 +135,7 @@ func _audio() -> void:
 
 
 func _clear_screen() -> void:
+	_cancel_intro()
 	if web_reader:
 		web_reader.onloadend = null
 		web_reader = null
@@ -156,6 +169,10 @@ func _clear_screen() -> void:
 	dialog_name = ""
 	tab = ""
 	toggle = null
+	level_group = null
+	level_backdrop_node = null
+	level_divider = null
+	level_emblem_node = null
 	rotate_hint = null
 	tabs.clear()
 	collapsed = false
@@ -255,9 +272,10 @@ func play(ai: bool) -> void:
 	if ai:
 		_spectator()
 	else:
-		level_backdrop_node = screen.level_backdrop(hud, Vector2(300, 84))
-		level_backdrop_node.position = Vector2(-12, -8)
+		var backdrop := screen.level_backdrop(hud)
+		level_backdrop_node = backdrop
 		var banner := _group(Control.PRESET_TOP_LEFT, true, 12)
+		banner.position = LEVEL_CONTENT_OFFSET
 		banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		level_group = banner
 		level_emblem_node = screen.level_emblem(banner)
@@ -269,6 +287,14 @@ func play(ai: bool) -> void:
 			item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			item.size_flags_horizontal = Control.SIZE_FILL
 		level_divider = screen.ornamental_divider(level_col, 150)
+		var safe := screen.safe
+		var layout_backdrop := func() -> void:
+			# Keep the HUD's visibility and fade while placing the texture at the viewport origin.
+			backdrop.position = -safe.position
+			backdrop.size = safe.position + LEVEL_CONTENT_OFFSET + banner.get_combined_minimum_size() + Vector2(96, 56)
+		safe.item_rect_changed.connect(layout_backdrop)
+		banner.minimum_size_changed.connect(layout_backdrop)
+		layout_backdrop.call()
 		var journey_width := clampf(hud.size.x * 0.22 if hud.size.x > 0 else 208.0, 168.0, 248.0)
 		_progress(_group(Control.PRESET_CENTER_TOP, false, 2), journey_width, true)
 		_begin_level_enter()
@@ -298,11 +324,11 @@ func _progress(row: Control, width: float, vertical := false) -> void:
 
 
 func _begin_level_enter() -> void:
-	if not level_group:
+	if not is_instance_valid(level_group):
 		return
 	if level_enter_tween and level_enter_tween.is_valid():
 		level_enter_tween.kill()
-	level_group.position.x = 0.0
+	level_group.position.x = LEVEL_CONTENT_OFFSET.x
 	if level_divider:
 		level_divider.call("reveal_anim", screen.reduced)
 	if screen.reduced:
@@ -509,17 +535,18 @@ func select(index: int) -> void:
 
 
 func restart() -> void:
+	intro_full_pending = true
 	_reset_episode(true)
 
 
 func _reset_episode(start: bool) -> void:
+	var full_intro := intro_full_pending
+	intro_full_pending = false
 	_dismiss()
-	_skip_intro()
+	_cancel_intro()
 	if forest:
 		forest.set("playback_speed", speed if watching else 1)
 		forest.call("apply_effects", _effects_tier(), screen.reduced)
-		if start and not screen.reduced and DisplayServer.get_name() != "headless":
-			_begin_intro()
 	if forest and forest.has_method("cancel_fall_death"):
 		forest.call("cancel_fall_death")
 	if collapsed:
@@ -527,15 +554,16 @@ func _reset_episode(start: bool) -> void:
 	controls.clear()
 	_reset_pads()
 	env.reset()
+	var want_intro := full_intro and start and not screen.reduced and DisplayServer.get_name() != "headless"
 	if not watching:
 		notice.text = "Journey begins" if controls.regions or DisplayServer.is_touchscreen_available() else "Move with A/D or arrows. Jump with Space, W or Up."
-		if notice.has_meta("hint"):
-			notice.get_meta("hint").kill()
-		notice.modulate.a = 1.0
-		var hint := notice.create_tween()
-		hint.tween_interval(2.6)
-		hint.tween_property(notice, "modulate:a", 0.0, 0.0 if screen.reduced else 0.4)
-		notice.set_meta("hint", hint)
+		notice_deferred = want_intro and forest != null
+		if notice_deferred:
+			if notice.has_meta("hint"):
+				notice.get_meta("hint").kill()
+			notice.modulate.a = 1.0
+		else:
+			_start_notice_hint()
 	last_total = 0.0
 	policy.action = -1
 	policy.observation = []
@@ -550,10 +578,12 @@ func _reset_episode(start: bool) -> void:
 	forest.render(env)
 	_refresh()
 	_audio()
+	if want_intro and forest:
+		_begin_intro()
 
 
 func pause() -> void:
-	if env.is_terminal():
+	if not intro_done or env.is_terminal():
 		return
 	if running:
 		_pause_menu()
@@ -569,6 +599,9 @@ func pause() -> void:
 
 
 func _pause_menu() -> void:
+	if not intro_done:
+		_skip_intro()
+		return
 	_stop()
 	if forest and forest.has_method("set_camera_frozen"):
 		forest.call("set_camera_frozen", true)
@@ -738,10 +771,10 @@ func _fall_death_pending() -> bool:
 
 
 func _physics_process(_delta: float) -> void:
-	# Human play keeps simulating under the chapter intro (movement,
-	# leap and touch pads all work while it is showing); only AI
-	# watching waits for it to finish.
-	if not running or suspended or (not intro_done and watching):
+	# The cinematic intro is presentation only: no simulation steps run
+	# while it is up, in Human Play or Watch AI, so Zawgyi idles in place
+	# (forest.render already posed him; sprite/ambience animation lives on).
+	if not running or suspended or not intro_done:
 		# After a terminal episode the simulation stops, but the
 		# ravine-death presentation may still be running. Keep the
 		# refresh loop alive so the result dialog waits for the
@@ -757,8 +790,11 @@ func _physics_process(_delta: float) -> void:
 			elif env.steps - last_refresh >= 12 or last_refresh == 0:
 				_refresh()
 		return
+	if _input_hold and _hold_index < 0 and _inputs_released():
+		_input_hold = false
+		_hold_key = -1
 	for i in range(speed if watching else 1):
-		env.step(policy.choose(env.observe()) if watching else controls.action())
+		env.step(policy.choose(env.observe()) if watching else (0 if _input_hold else controls.action()))
 		if env.is_terminal():
 			running = false
 			tab = ""
@@ -775,6 +811,14 @@ func _physics_process(_delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if suspended:
+		return
+	if _input_hold and _swallow_held_input(event):
+		get_viewport().set_input_as_handled()
+		return
+	if not intro_done:
+		if not intro_skip_requested and is_instance_valid(intro) and intro.matches_skip(event):
+			_skip_intro_from_input(event)
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_TAB:
 		if not get_viewport().gui_get_focus_owner():
@@ -793,11 +837,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if not forest:
 		return
-	# While the intro is up, nothing dismisses it: every input falls
-	# through to the normal handling below, so movement/leap register
-	# and play underneath while the timed fade runs out. (No skip path
-	# here at all: a pad click arrives as a mouse button, not a touch,
-	# and used to slip past the movement exemption and hide the intro.)
+	# (Intro input is fully handled at the top of _input.)
 	# A released touch must clear its pad even when the game is no longer
 	# running (pause/restart already cleared state via _reset_pads).
 	if event is InputEventScreenTouch and not event.pressed:
@@ -888,6 +928,9 @@ func _notification(what: int) -> void:
 		_back()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
 		suspended = true
+		_input_hold = false
+		_hold_index = -1
+		_hold_key = -1
 		controls.clear()
 		_reset_pads()
 		if running:
@@ -983,66 +1026,183 @@ func _exit_tree() -> void:
 
 
 
-# --- visual overhaul: chapter intro + effects quality -----------------------
-# The intro is presentation only: _physics_process returns early while it is
-# up; human play simulates normally underneath it (see _physics_process),
-# so the player can already move. It plays on every episode start
-# (Play Game entry and each Restart), runs its full ~3 s fade, and is
-# disabled entirely under Reduced motion. It is never dismissed by
-# input: _input falls through to normal handling while it is up, and
-# only the timed tween (or an episode reset) ends it.
+# --- cinematic chapter intro + effects quality -----------------------
+# Presentation only (ChapterIntro): no simulation steps run while it is up
+# (see _physics_process) and the gameplay HUD is hidden, then restored with
+# a fade. The 4.2 s reveal plays on entering Human Play and again
+# on every restart (intro_full_pending, set in restart()); a bare episode
+# reset (policy select) cancels it instantly. Disabled under Reduced motion and
+# headless. Any key press, tap or click skips (input consumed in _input).
 
 func _effects_tier() -> int:
 	return preload("res://scripts/fx_config.gd").from_setting(
 		settings.get_value("game", "effects_quality", "Medium"))
 
+func _start_notice_hint() -> void:
+	if not is_instance_valid(notice):
+		return
+	if notice.has_meta("hint"):
+		notice.get_meta("hint").kill()
+	notice.modulate.a = 1.0
+	var hint := notice.create_tween()
+	hint.tween_interval(2.6)
+	hint.tween_property(notice, "modulate:a", 0.0, 0.0 if screen.reduced else 0.4)
+	notice.set_meta("hint", hint)
+
+func _music_db() -> float:
+	return -12.0 + linear_to_db(maxf(0.0001, settings.get_value("game", "volume", 1.0)))
+
+func _dip_music() -> void:
+	var player := get_node_or_null("Music") as AudioStreamPlayer
+	if player == null:
+		return
+	if music_fade and music_fade.is_valid():
+		music_fade.kill()
+	_music_dipped = true
+	music_fade = create_tween()
+	music_fade.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	music_fade.tween_property(player, "volume_db", _music_db() - 7.0, 0.35)
+
+func _restore_music(fade: bool) -> void:
+	if music_fade and music_fade.is_valid():
+		music_fade.kill()
+	music_fade = null
+	var player := get_node_or_null("Music") as AudioStreamPlayer
+	if player != null:
+		if fade and _music_dipped and player.volume_db < _music_db() - 0.05:
+			music_fade = create_tween()
+			music_fade.tween_property(player, "volume_db", _music_db(), 0.45)
+		else:
+			player.volume_db = _music_db()
+	_music_dipped = false
+
+func _play_chime() -> void:
+	if forest and is_instance_valid(forest) and forest.has_node("VictorySparkle") and not suspended:
+		var player := forest.get_node("VictorySparkle") as AudioStreamPlayer
+		if player:
+			player.stop()
+			player.play()
+
 func _begin_intro() -> void:
 	intro_done = false
+	intro_skip_requested = false
 	if forest:
 		forest.call("set_intro_active", true)
-	var root := Control.new()
-	root.name = "Intro"
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.pin(hud, root, Control.PRESET_FULL_RECT)
-	intro = root
-	var column := screen.stack(root, false, 2)
-	screen.pin(root, column, Control.PRESET_CENTER)
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var chapter := screen.label(column, "CHAPTER I", 15, Fantasy.GOLD)
-	var title := screen.label(column, "Himavanta Forest", 34, Fantasy.IVORY)
-	var sub := screen.label(column, "The beginning of an ancient journey", 15, Fantasy.GOLD)
-	for item: Label in [chapter, title, sub]:
-		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		item.modulate.a = 0.0
-	root.modulate.a = 1.0
-	if intro_tween and intro_tween.is_valid():
-		intro_tween.kill()
-	intro_tween = root.create_tween()
-	intro_tween.set_parallel(true)
-	intro_tween.tween_property(chapter, "modulate:a", 1.0, 0.5).set_delay(0.5)
-	intro_tween.tween_property(title, "modulate:a", 1.0, 0.6).set_delay(0.65)
-	intro_tween.tween_property(sub, "modulate:a", 1.0, 0.5).set_delay(0.9)
-	intro_tween.set_parallel(false)
-	intro_tween.tween_interval(2.1)  # total intro: 1.4s in + 2.1s hold + 0.5s out = 4.0s
-	intro_tween.tween_property(root, "modulate:a", 0.0, 0.5)
-	intro_tween.tween_callback(_finish_intro)
+	var node := ChapterIntro.new()
+	var numeral := "၁" if TranslationServer.get_locale().begins_with("my") else "I"
+	node.setup(screen, numeral, tr("CHAPTER I"), tr("Himavanta Forest"), tr("The beginning of an ancient journey"), tr("Press any key or tap to skip"))
+	node.reduced_motion = screen.reduced
+	intro = node
+	node.finished.connect(_finish_intro)
+	screen.pin(screen, node, Control.PRESET_FULL_RECT)
+	hud.visible = false
+	node.play()
+	_dip_music()
+	if chime_tween and chime_tween.is_valid():
+		chime_tween.kill()
+	chime_tween = node.create_tween()
+	chime_tween.tween_interval(0.45)
+	chime_tween.tween_callback(_play_chime)
 
 func _finish_intro() -> void:
 	if intro_done:
 		return
 	intro_done = true
-	if intro_tween and intro_tween.is_valid():
-		intro_tween.kill()
+	if chime_tween and chime_tween.is_valid():
+		chime_tween.kill()
+	chime_tween = null
 	if is_instance_valid(intro):
 		intro.queue_free()
 	intro = null
-	if forest:
+	if forest and is_instance_valid(forest):
 		forest.call("set_intro_active", false)
+	_restore_music(true)
+	if is_instance_valid(hud):
+		hud.visible = true
+		screen.appear(hud, 0.0, 0.45)
+	_begin_level_enter()
+	if notice_deferred:
+		notice_deferred = false
+		if not watching:
+			_start_notice_hint()
 
 func _skip_intro() -> void:
-	if intro_done:
+	# Animated skip: ChapterIntro fades itself out, then emits finished.
+	if intro_done or intro_skip_requested:
 		return
-	_finish_intro()
+	intro_skip_requested = true
+	if chime_tween and chime_tween.is_valid():
+		chime_tween.kill()
+	chime_tween = null
+	if is_instance_valid(intro):
+		intro.skip()
+
+func _cancel_intro() -> void:
+	# Instant teardown for resets, restarts and leaving the level.
+	if chime_tween and chime_tween.is_valid():
+		chime_tween.kill()
+	chime_tween = null
+	_restore_music(false)
+	if is_instance_valid(intro):
+		intro.cancel()
+		intro.queue_free()
+	intro = null
+	intro_done = true
+	intro_full_pending = false
+	notice_deferred = false
+	_input_hold = false
+	_hold_index = -1
+	_hold_key = -1
+	if forest and is_instance_valid(forest):
+		forest.call("set_intro_active", false)
+	if is_instance_valid(hud):
+		hud.visible = true
+
+func _skip_intro_from_input(event: InputEvent) -> void:
+	_skip_intro()
+	if watching:
+		return
+	controls.clear()
+	_reset_pads()
+	# Keep swallowing input until the very press that skipped is released,
+	# so a held key/touch cannot jump or move right after the reveal.
+	_input_hold = true
+	if event is InputEventScreenTouch:
+		_hold_index = (event as InputEventScreenTouch).index
+		_hold_key = -1
+	elif event is InputEventKey:
+		_hold_key = (event as InputEventKey).keycode
+		_hold_index = -1
+	else:
+		_hold_index = -1
+		_hold_key = -1
+
+func _inputs_released() -> bool:
+	if not controls.touches.is_empty():
+		return false
+	for code in [KEY_A, KEY_D, KEY_LEFT, KEY_RIGHT, KEY_W, KEY_UP, KEY_SPACE]:
+		if Input.is_physical_key_pressed(code):
+			return false
+	return true
+
+func _swallow_held_input(event: InputEvent) -> bool:
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if not touch.pressed:
+			controls.touch(event)
+			if _hold_index >= 0 and touch.index == _hold_index:
+				_input_hold = false
+				_hold_index = -1
+		return true
+	if event is InputEventScreenDrag or event is InputEventMouseButton:
+		return true
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if not key.pressed and _hold_key >= 0 and key.keycode == _hold_key:
+			_input_hold = false
+			_hold_key = -1
+		return true
+	return false
 
 func _quality_row(body: Control) -> void:
 	var row := _row(body, "Effects quality")

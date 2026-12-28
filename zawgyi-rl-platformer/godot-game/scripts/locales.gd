@@ -131,6 +131,7 @@ const MY := {
 	"No history": "မှတ်တမ်းမရှိပါ",
 	"CHAPTER I": "အခန်း ၁",
 	"The beginning of an ancient journey": "ရှေးဟောင်းခရီးစဉ်တစ်ခု၏ အစ",
+	"Press any key or tap to skip": "ကျော်ရန် ခလုတ်တစ်ခုနှိပ်ပါ သို့မဟုတ် ထိပါ",
 	"Effects quality": "အထူးအကျိုးသက်ရောက်မှုများ",
 	"Low": "နိမ့်သော",
 	"Medium": "အလယ်အလတ်",

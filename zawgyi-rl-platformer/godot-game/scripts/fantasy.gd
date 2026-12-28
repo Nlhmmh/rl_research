@@ -13,6 +13,8 @@ const GAP := 8
 const QUICK := 0.11
 const FADE := 0.22
 var reduced := false
+const SAFE_MARGIN := Vector2(14, 10)
+
 var safe := Control.new()
 
 
@@ -81,8 +83,8 @@ func layout() -> void:
 		var bounds := Rect2(DisplayServer.get_display_safe_area())
 		if bounds.has_area():
 			area = area.intersection(get_viewport().get_screen_transform().affine_inverse() * bounds)
-	safe.position = area.position + Vector2(14, 10)
-	safe.size = area.size - Vector2(28, 20)
+	safe.position = area.position + SAFE_MARGIN
+	safe.size = area.size - SAFE_MARGIN * 2.0
 
 
 func box(fill: Color, edge := EDGE, pad := GAP, radius := 5) -> StyleBoxFlat:
@@ -683,22 +685,27 @@ func ornamental_divider(parent: Control, width: float) -> Control:
 	return divider
 
 
-func level_backdrop(parent: Control, dimensions: Vector2) -> TextureRect:
+func level_backdrop(parent: Control) -> TextureRect:
 	var plate := TextureRect.new()
 	var gradient := GradientTexture2D.new()
 	gradient.width = 256
 	gradient.height = 64
-	gradient.fill = GradientTexture2D.FILL_LINEAR
-	gradient.fill_from = Vector2(0, 0.5)
-	gradient.fill_to = Vector2(1, 0.5)
+	gradient.fill = GradientTexture2D.FILL_RADIAL
+	gradient.fill_from = Vector2.ZERO
+	gradient.fill_to = Vector2.RIGHT
 	gradient.gradient = Gradient.new()
-	gradient.gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-	gradient.gradient.colors = PackedColorArray([Color("142c27", 0.62), Color("142c27", 0.34), Color("142c27", 0.0)])
+	gradient.gradient.offsets = PackedFloat32Array([0.0, 0.25, 0.55, 0.8, 1.0])
+	gradient.gradient.colors = PackedColorArray([
+		Color("142c27", 0.55),
+		Color("142c27", 0.5),
+		Color("142c27", 0.3),
+		Color("142c27", 0.08),
+		Color("142c27", 0.0),
+	])
 	plate.texture = gradient
 	plate.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	plate.stretch_mode = TextureRect.STRETCH_SCALE
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	plate.custom_minimum_size = dimensions
 	parent.add_child(plate)
 	pin(parent, plate, Control.PRESET_TOP_LEFT)
 	return plate
