@@ -354,10 +354,34 @@ const TRACK_DARK := Color("081b16")
 const HIGHLIGHT := Color("fff5d6")
 
 
+static func numeral_offset(font: Font, numeral: String, points: int) -> Vector2:
+	var line := TextLine.new()
+	line.add_string(numeral, font, points)
+	var text_server := TextServerManager.get_primary_interface()
+	var pen_x := 0.0
+	var top_left := Vector2(INF, INF)
+	var bottom_right := Vector2(-INF, -INF)
+	for glyph: Dictionary in text_server.shaped_text_get_glyphs(line.get_rid()):
+		if glyph.font_rid.is_valid():
+			var outline := text_server.font_get_glyph_contours(glyph.font_rid, glyph.font_size, glyph.index)
+			var vertices: PackedVector3Array = outline.get("points", PackedVector3Array())
+			var origin: Vector2 = Vector2(pen_x, 0) + glyph.offset
+			for vertex: Vector3 in vertices:
+				var point := origin + Vector2(vertex.x, vertex.y)
+				top_left = top_left.min(point)
+				bottom_right = bottom_right.max(point)
+		pen_x += glyph.advance * glyph.repeat
+	if top_left.is_finite():
+		return -(top_left + bottom_right) * 0.5
+	return Vector2(-line.get_line_width(), line.get_line_ascent() - line.get_line_descent()) * 0.5
+
+
 class LevelEmblem:
 	extends Control
+	const NUMBER_SIZE := 15
 	var number_text := "01"
 	var font: Font
+	var number_offset := Vector2.ZERO
 	var glow := 0.0:
 		set(value):
 			glow = value
@@ -397,10 +421,7 @@ class LevelEmblem:
 			var tick := PackedVector2Array([vertex + Vector2(0, -2.5), vertex + Vector2(2.5, 0), vertex + Vector2(0, 2.5), vertex + Vector2(-2.5, 0)])
 			draw_colored_polygon(tick, Color("d6b875", 0.85))
 		if font:
-			var pts := 15
-			var text_size := font.get_string_size(number_text, HORIZONTAL_ALIGNMENT_LEFT, -1, pts)
-			var origin := center - Vector2(text_size.x, 0) * 0.5 + Vector2(0, text_size.y * 0.36)
-			draw_string(font, origin, number_text, HORIZONTAL_ALIGNMENT_LEFT, -1, pts, Color("fff0b3"))
+			draw_string(font, center + number_offset, number_text, HORIZONTAL_ALIGNMENT_LEFT, -1, NUMBER_SIZE, Color("fff0b3"))
 
 
 class OrnamentalDivider:
@@ -672,7 +693,8 @@ func hud_text(parent: Control, content: String, pts: int, color: Color, serif :=
 
 func level_emblem(parent: Control) -> Control:
 	var emblem := LevelEmblem.new()
-	emblem.font = display_font(15, 600)
+	emblem.font = display_font(emblem.NUMBER_SIZE, 600)
+	emblem.number_offset = numeral_offset(emblem.font, emblem.number_text, emblem.NUMBER_SIZE)
 	parent.add_child(emblem)
 	emblem.begin_breathe(reduced)
 	return emblem

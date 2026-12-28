@@ -49,6 +49,8 @@ class Emblem:
 	extends Control
 	var number_text := "I"
 	var font: Font
+	var number_size := 20
+	var number_offset := Vector2.ZERO
 	var accent := Color("d9bc80")
 	var sweep := -1.0:
 		set(value):
@@ -76,10 +78,7 @@ class Emblem:
 			var tick := PackedVector2Array([vertex + Vector2(0, -2.5), vertex + Vector2(2.5, 0), vertex + Vector2(0, 2.5), vertex + Vector2(-2.5, 0)])
 			draw_colored_polygon(tick, Color(accent, 0.85))
 		if font:
-			var pts := clampi(int(round(radius * 0.78)), 12, 28)
-			var text_size := font.get_string_size(number_text, HORIZONTAL_ALIGNMENT_LEFT, -1, pts)
-			var origin := center - Vector2(text_size.x, 0) * 0.5 + Vector2(0, text_size.y * 0.36)
-			draw_string(font, origin, number_text, HORIZONTAL_ALIGNMENT_LEFT, -1, pts, Color("f5ebd5"))
+			draw_string(font, center + number_offset, number_text, HORIZONTAL_ALIGNMENT_LEFT, -1, number_size, Color("f5ebd5"))
 		if sweep >= 0.0 and sweep <= 1.05:
 			var sx := lerpf(-radius * 1.25, radius * 1.25, clampf(sweep, 0.0, 1.0))
 			for k in range(-14, 15, 3):
@@ -359,6 +358,8 @@ func _layout() -> void:
 	var emblem_px := clampf(74.0 * _scale, 52.0, 92.0)
 	_emblem.custom_minimum_size = Vector2(emblem_px, emblem_px)
 	_emblem.pivot_offset = Vector2(emblem_px, emblem_px) * 0.5
+	_emblem.number_size = clampi(int(round((emblem_px * 0.5 - 3.0) * 0.78)), 12, 28)
+	_emblem.number_offset = Fantasy.numeral_offset(_emblem.font, _emblem.number_text, _emblem.number_size)
 	_divider.custom_minimum_size = Vector2(clampf(title_w * 0.42, 120.0, 260.0), 11.0)
 	_column.add_theme_constant_override("separation", maxi(4, int(round(9.0 * _scale))))
 	_center.offset_left = safe.position.x
