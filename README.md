@@ -16,19 +16,27 @@ notes and build configuration.
 .
 ├── README.md
 ├── AGENTS.md
+├── Makefile                Delegates setup/run/train/build/pack/apk/a/w to the game
 ├── .gitignore
 ├── .vscode/
+├── .github/workflows/      GitHub Pages web deployment
+├── site/                   Pages landing page
 └── zawgyi-rl-platformer/
     ├── README.md
     ├── AGENTS.md
-    ├── PROJECT_CONTEXT.md
+    ├── PROJECT_CONTEXT.md  (+ PROJECT_CONTEXT_BACKUP.md: pre-restructure snapshot)
+    ├── Makefile            Game commands; see the game README
     ├── godot-game/
     ├── ai-training/
     ├── legacy-web/
     └── builds/             Local exports
 ```
 
-Start with the game's README for setup and commands. The
+Start with the game's README for setup and commands — its Make section
+documents `setup`, `run`, `train`, `build`, `pack`, `apk`, `a`, and `w`
+with their variables, and the same targets work from this root via the
+delegating `Makefile` (`check-godot`/`check-platform` run only inside the
+game directory). The
 [Zawgyi project context](zawgyi-rl-platformer/PROJECT_CONTEXT.md) covers
-architecture, evaluation and historical results. New games belong in sibling
+architecture, evaluation and verified results. New games belong in sibling
 directories with their own instructions.

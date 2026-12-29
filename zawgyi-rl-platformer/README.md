@@ -9,12 +9,42 @@ From the repository root, enter the game directory with
 `cd zawgyi-rl-platformer`. All paths below start here unless a section
 specifies another directory.
 
+## Make commands
+
+The game `Makefile` wraps setup, play, training, and every export. It
+resolves Godot from `PATH`, else `/Applications/Godot.app/Contents/MacOS/Godot`,
+and requires Godot **4.8** (`make check-godot` verifies this; run it from
+this directory — the root `Makefile` delegates only the targets below,
+not `check-godot`/`check-platform`). Override with `GODOT=…` and
+`PYTHON=…` when the executables are named differently.
+
+| Command | What it does |
+| --- | --- |
+| `make setup` | Check Godot 4.8, create `ai-training/.venv` + install Python deps, import Godot assets |
+| `make run` | Launch the game fullscreen (no Python needed); extra flags via `RUN_ARGS="…"` |
+| `make train` | Q-learning, 3000 steps, seed 11, 1 agent, with charts |
+| `make train ALGORITHM=dqn STEPS=100000 AGENTS=2 SEED=11` | Override algorithm, per-agent step budget, agent count (1/2/4/8), seed |
+| `make build` | Release export to `builds/Web/` (default platform) |
+| `make build PLATFORM=macos` | `PLATFORM=` is `web` (default), `android`, `ios`, `macos`, `windows`, or `linux` |
+| `make pack` | Resource ZIP only (`builds/<preset>/resources.zip`), no executable |
+| `make apk` | Android APK to `builds/Android/Zawgyi.apk` (templates + Android SDK/JDK) |
+| `make a` | Install + launch on a connected phone, else boot the emulator, build, and install |
+| `make w` | Build the Web export and serve it at `http://localhost:8000` (`WEB_PORT=` to change) |
+| `make help` | List targets and defaults |
+
+The root `Makefile` delegates `setup run train build pack apk a w` (and
+`help`), so the same commands work from the repository root too. Budgets in
+`make train` are per agent. Training always enables charts via make; use
+`python train.py --help` (in `ai-training/`) for evaluation intervals, warm
+starts, and Manual checkpoints.
+
 ## Play
 
 Use the [standard Godot editor](https://godotengine.org/download/) **4.8 stable**.
 Import
-`godot-game/project.godot` and press F5. To launch from a terminal,
-run these commands from the game directory.
+`godot-game/project.godot` and press F5. Or use the Makefile: `make setup`
+once, then `make run` launches the game fullscreen. To launch from a terminal
+without make, run these commands from the game directory.
 
 ```sh
 export GODOT=godot  # When Godot 4.8 is on PATH
@@ -50,7 +80,9 @@ python train.py --algorithm dqn --steps 3000 --seed 11 --agents 2 --charts
 ```
 
 These short runs check integration. A successful policy can take much longer.
-Budgets apply per agent. Use `python train.py --help` for output paths,
+Budgets apply per agent. `make train` is the short form of the commands above
+(charts included; override with `ALGORITHM=`, `STEPS=`, `AGENTS=`, `SEED=`).
+Use `python train.py --help` for output paths,
 evaluation intervals, warm starts and Manual checkpoints. Replace the example
 folder below with an agent folder printed by training. Stay in `ai-training/`
 for the following commands.
@@ -69,7 +101,9 @@ invoked from elsewhere. Explicit relative CLI paths, including `--output` and
 Inspect the agent's `summary.json`, CSV logs and `charts/`. Best exists only
 after a greedy success. Export requires a new filename. Reopen Watch AI to
 scan bundled policies, or use Import or Paste JSON for a local copy.
-Generated policy JSON stays out of Git. A fresh checkout starts with Random.
+Generated policy JSON stays out of Git (except the tracked bundled
+`policies/q.json` and `policies/dqn.json`). A fresh checkout starts Watch AI
+with Random plus those two bundled legacy Best policies.
 
 For a legacy checkpoint, install the npm dependencies in `legacy-web/` and use a recent
 Node with TypeScript support (tested with 26.4). From `ai-training`, use its
@@ -81,9 +115,14 @@ python export_policy.py --database ../legacy-web/.data/policies.sqlite --id RUN_
 
 ## Export
 
-Install matching Godot 4.8 export templates separately. In **Project → Export**,
-select a preset. Presets write to `../builds/<platform>/` relative to
-`godot-game/`. Create the platform folder if needed. Check the
+Install matching Godot 4.8 export templates separately. The Makefile drives
+the presets in `godot-game/export_presets.cfg`: `make build` (Web by
+default, `PLATFORM=android|ios|macos|windows|linux` to choose),
+`make pack` for a resource ZIP without an executable, `make apk` for the
+Android APK, `make a` to install/launch it, and `make w` to build and serve
+the Web export at `http://localhost:8000`. In the editor, **Project → Export**
+selecting a preset does the same. Presets write to `../builds/<platform>/`
+relative to `godot-game/` (make creates the folder). Check the
 policies directory for files intended for distribution.
 
 - **Web** uses a single-thread preset. Export index.html and serve the folder
