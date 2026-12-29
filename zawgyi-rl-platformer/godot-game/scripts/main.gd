@@ -76,7 +76,6 @@ const FOREST_AUDIO := ["Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "La
 var intro: ChapterIntro
 var intro_done := true
 var intro_skip_requested := false
-var intro_full_pending := false
 var notice_deferred := false
 var music_fade: Tween
 var chime_tween: Tween
@@ -171,7 +170,7 @@ func _clear_screen() -> void:
 	$UI.add_child(screen)
 	hud = Control.new()
 	# The HUD root spans the screen but must never consume taps itself,
-	# or buttons beneath it (Pause/Restart) starve. Children keep STOP.
+	# or buttons beneath it (Pause) starve. Children keep STOP.
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.pin(screen.safe, hud, Control.PRESET_FULL_RECT)
 	screen.safe.resized.connect(_resize_modal)
@@ -338,11 +337,10 @@ func play(ai: bool) -> void:
 		_progress(_group(Control.PRESET_CENTER_TOP, false, 2), journey_width, true)
 		_begin_level_enter()
 		var tools := _group(Control.PRESET_TOP_RIGHT)
-		screen.button(tools, "", restart, "Restart")
 		toggle = screen.button(tools, "", pause, "Pause")
 		notice = screen.label(_group(Control.PRESET_CENTER_BOTTOM), "", 15)
 		_touch()
-		restart()
+		_reset_episode(true)
 
 
 func _progress(row: Control, width: float, vertical := false) -> void:
@@ -400,7 +398,7 @@ func _touch() -> void:
 	var pads := Control.new()
 	pads.name = "Pads"
 	# Full-screen overlay added after the toolbar: keep it click-through so
-	# Pause/Restart stay reachable. Movement is tracked via _input instead.
+	# Pause stays reachable. Movement is tracked via _input instead.
 	pads.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.pin(hud, pads, Control.PRESET_FULL_RECT)
 	var left := HBoxContainer.new()
@@ -469,7 +467,6 @@ func _spectator() -> void:
 	for item: Label in [steps, reward, action_name]:
 		item.custom_minimum_size.x = 100
 	var buttons := screen.stack(layout, true, 6)
-	screen.button(buttons, "", restart, "Restart")
 	toggle = screen.button(buttons, "", pause, "Start")
 	speed_button = screen.button(buttons, "", _cycle)
 	speed_button.tooltip_text = tr("Playback speed")
@@ -575,13 +572,14 @@ func select(index: int) -> void:
 
 
 func restart() -> void:
-	intro_full_pending = true
-	_reset_episode(true)
+	if watching:
+		# Keep the selected policy instead of loading the catalog default.
+		_reset_episode(true)
+	else:
+		play(false)
 
 
 func _reset_episode(start: bool) -> void:
-	var full_intro := intro_full_pending
-	intro_full_pending = false
 	_dismiss()
 	_cancel_intro()
 	if forest:
@@ -594,7 +592,7 @@ func _reset_episode(start: bool) -> void:
 	controls.clear()
 	_reset_pads()
 	env.reset()
-	var want_intro := full_intro and start and not screen.reduced and DisplayServer.get_name() != "headless"
+	var want_intro := start and not screen.reduced and DisplayServer.get_name() != "headless"
 	if not watching:
 		notice.text = "Journey begins" if controls.regions or DisplayServer.is_touchscreen_available() else "Move with A/D or arrows. Jump with Space, W or Up."
 		notice_deferred = want_intro and forest != null
@@ -811,9 +809,7 @@ func _fall_death_pending() -> bool:
 
 
 func _physics_process(_delta: float) -> void:
-	# The cinematic intro is presentation only: no simulation steps run
-	# while it is up, in Human Play or Watch AI, so Zawgyi idles in place
-	# (forest.render already posed him; sprite/ambience animation lives on).
+	# The cinematic intro is presentation only: no simulation steps run during it.
 	if not running or suspended or not intro_done:
 		# After a terminal episode the simulation stops, but the
 		# ravine-death presentation may still be running. Keep the
@@ -1069,10 +1065,7 @@ func _exit_tree() -> void:
 # --- cinematic chapter intro + effects quality -----------------------
 # Presentation only (ChapterIntro): no simulation steps run while it is up
 # (see _physics_process) and the gameplay HUD is hidden, then restored with
-# a fade. The 4.2 s reveal plays on entering Human Play and again
-# on every restart (intro_full_pending, set in restart()); a bare episode
-# reset (policy select) cancels it instantly. Disabled under Reduced motion and
-# headless. Any key press, tap or click skips (input consumed in _input).
+# a fade. The 4.2 s reveal plays on Human Play entry and restarts.
 
 func _effects_tier() -> int:
 	return preload("res://scripts/fx_config.gd").from_setting(
@@ -1133,6 +1126,7 @@ func _begin_intro() -> void:
 	node.setup(screen, numeral, tr("CHAPTER I"), tr("Himavanta Forest"), tr("The beginning of an ancient journey"), tr("Press any key or tap to skip"))
 	node.reduced_motion = screen.reduced
 	intro = node
+	node.entrance.connect(forest.walk_in)
 	node.finished.connect(_finish_intro)
 	screen.pin(screen, node, Control.PRESET_FULL_RECT)
 	hud.visible = false
@@ -1188,7 +1182,6 @@ func _cancel_intro() -> void:
 		intro.queue_free()
 	intro = null
 	intro_done = true
-	intro_full_pending = false
 	notice_deferred = false
 	_input_hold = false
 	_hold_index = -1

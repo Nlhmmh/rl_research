@@ -8,6 +8,7 @@ extends Control
 ## tears down instantly without emitting. The host owns skip input.
 
 signal finished
+signal entrance(progress: float)
 
 const Fantasy = preload("res://scripts/fantasy.gd")
 const IVORY_WARM := Color("f5ebd5")
@@ -247,6 +248,7 @@ func skip() -> void:
 	_skipping = true
 	if _tween and _tween.is_valid():
 		_tween.kill()
+	entrance.emit(1.0)
 	_fade_out(0.28)
 
 func cancel() -> void:
@@ -421,7 +423,7 @@ func _begin_timeline() -> void:
 	_tween.tween_property(_subtitle, "modulate:a", 1.0, 0.45).set_delay(1.15)
 	_tween.tween_property(_particles, "alpha", 0.7, 0.8).set_delay(0.65)
 	_tween.tween_property(_skip, "modulate:a", 1.0, 0.3).set_delay(0.55)
-	_tween.chain().tween_interval(BASE_DURATION - 1.6 - 0.55)
+	_tween.chain().tween_method(entrance.emit, 0.0, 1.0, BASE_DURATION - 1.6 - 0.55).set_trans(Tween.TRANS_LINEAR)
 	_tween.chain().tween_callback(_fade_out.bind(0.55))
 
 

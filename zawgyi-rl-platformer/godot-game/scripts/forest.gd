@@ -71,6 +71,7 @@ var _land_offset := 0.0
 var _stone_base_y := 0.0
 var _celebrated := false
 var _intro_active := false
+var _spawn_x := 0.0
 var _prev_gaps := 0
 var _steps_since_grounded := 0
 var _steps_since_footstep := 0
@@ -206,6 +207,10 @@ func camera_visible_size() -> Vector2:
 	return view
 
 func align_feet() -> void:
+	if _intro_active and hero.animation == &"walk" and hero.frame in [1, 3]:
+		var step := _sfx("Footstep")
+		step.volume_db = _effects_db - 12.0
+		step.play()
 	if hero.animation == &"lose":
 		hero.offset.y = 256 - FEET[hero.frame]
 
@@ -243,14 +248,31 @@ func _start_loops(hero_x: float) -> void:
 			_sfx(name_id).play()
 
 func set_intro_active(on: bool) -> void:
+	if on == _intro_active:
+		return
 	_intro_active = on
+	set_camera_frozen(on)
 	if on:
+		_spawn_x = hero.position.x
 		hero_fx.call("reset_effects")
-		_camera_snap_pending = true
-		if camera and camera.has_method("reset_smoothing_state"):
-			camera.call("reset_smoothing_state")
+		walk_in(0.0)
+	else:
+		walk_in(1.0)
+		_sfx("Footstep").stop()
+		_sfx("Footstep").volume_db = _effects_db
+
+func walk_in(progress: float) -> void:
+	# Recompute the visible edge on resize. Brake over the final fifth.
+	var left := camera.position.x - camera_visible_size().x * 0.5
+	var half_width := hero.sprite_frames.get_frame_texture(&"walk", 0).get_width() * hero.scale.x * 0.5
+	var distance := progress if progress < 0.8 else 0.9 - 2.5 * (1.0 - progress) ** 2
+	hero.position.x = lerpf(left - half_width, _spawn_x, distance / 0.9)
+	var walking := progress > 0.0 and progress < 1.0
+	hero.play(&"walk" if walking else &"idle")
+	hero_fx.call("present", hero.position, 1.0, true, walking, false, false, 1.0)
 
 func _fog_reset() -> void:
+	set_camera_frozen(false)
 	_prev = {"grounded": true, "vy": 0.0, "vx": 0.0, "steps": -1, "reason": ""}
 	_was_running = false
 	_camera_snap_pending = true
@@ -449,7 +471,7 @@ func _process(delta: float) -> void:
 	if _fall_death_active:
 		_fall_death_time += delta
 		_update_fall_death(delta)
-	if not _intro_active and not reduced_motion:
+	if not reduced_motion:
 		# Stone bob is visual only; the AnimatedSprite keeps its shine loop.
 		var bob := sin(Time.get_ticks_msec() / 1000.0 * 1.4) * 3.0
 		stone.position.y = _stone_base_y + bob
@@ -464,8 +486,6 @@ func render(env: Sim) -> void:
 	# --- camera presentation (never feeds back into the simulation) ---
 	# ResponsiveCamera owns zoom/look-ahead/dead-zones/clamping and
 	# smooths in its own _process; render() only feeds it a target.
-	# Snap once when the intro starts (pending is set by set_intro_active),
-	# then follow smoothly: the player may already be moving under it.
 	var snap_now := _camera_snap_pending or env.steps == 0
 	if camera and camera.has_method("set_follow_target"):
 		camera.call("set_follow_target", Vector2(env.x, env.y), env.vx, env.grounded, maxi(playback_speed, 1), snap_now)
