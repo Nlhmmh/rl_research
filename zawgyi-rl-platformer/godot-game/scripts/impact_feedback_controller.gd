@@ -4,7 +4,7 @@ const View = preload("res://scripts/hazard_view.gd")
 const Camera = preload("res://scripts/camera_controller.gd")
 const MAGIC = preload("res://assets/audio/effects/zawgyi_victory_magic_sparkle.mp3")
 const PROFILES := {
-	&"spirit": {color = "48ffb1", stop = 0.075, shake = 4, kick = 14, count = 8,
+	&"spirit": {color = "ec3158", stop = 0.075, shake = 4, kick = 14, count = 8,
 		flash = 0.85, ring = 31, edge = 0.28, ms = 60, sound = MAGIC, pitch = 1.25},
 	&"naga": {color = "ff3754", stop = 0.085, shake = 5, kick = 19, count = 9,
 		flash = 0.94, ring = 26, edge = 0.34, ms = 75, sound = View.IMPACT, pitch = 1.3},
@@ -82,6 +82,17 @@ func slab(collapse: bool, db: float, reduced: bool) -> void:
 		pulse(slab_profile.ms, false, true)
 
 
+func rock_landed(db: float, reduced: bool) -> void:
+	sound(View.IMPACT, db, 0.55)
+	pulse(85, false, true)
+	if not reduced:
+		kind = &"landing"
+		profile = {shake = 5.5}
+		age = 0
+		hold = 0
+		direction = 1
+
+
 func begin(view: View, reduced: bool, db: float) -> void:
 	clear()
 	var state := view.state
@@ -99,7 +110,7 @@ func begin(view: View, reduced: bool, db: float) -> void:
 		hero.material = flash
 		hero.pause()
 		camera.set_frozen(not still)
-		if state.actor_index >= 0 and not still:
+		if state.actor_index >= 0:
 			enemy = view.enemies[state.actor_index]
 		view.voice.stop()
 		sound(profile.sound, db, profile.pitch)
@@ -115,6 +126,7 @@ func clear() -> void:
 		hero.material = original
 		camera.set_frozen(false)
 	if enemy:
+		enemy.sprite.set_instance_shader_parameter("contact", 0.0)
 		enemy.scale = Vector2.ONE
 		enemy.skew = 0
 		enemy.sprite.position = Vector2.ZERO
@@ -130,7 +142,7 @@ func advance(delta: float) -> void:
 	if kind == &"":
 		return
 	age += delta
-	if kind == &"slab" and age >= 0.22:
+	if kind in [&"slab", &"landing"] and age >= 0.22:
 		camera.impact_offset(Vector2.ZERO)
 		kind = &""
 	elif age >= 0.44:
@@ -144,7 +156,7 @@ func _update() -> void:
 	if kind == &"gap":
 		edge.color = Color(0.01, 0.05, 0.08, profile.edge * sin(PI * age / 0.44))
 		return
-	if kind != &"slab":
+	if kind not in [&"slab", &"landing"]:
 		# Leave room for the defeat cue, especially with the longer magic clip.
 		if voice.playing:
 			voice.volume_db = onset_db - 48 * smoothstep(0.075, 0.18, age)
@@ -154,6 +166,8 @@ func _update() -> void:
 			tint = Color("fff7dc", profile.flash).lerp(tint, smoothstep(0.045, 0.085, age))
 		flash.set_shader_parameter("tint", tint)
 		queue_redraw()
+		if enemy:
+			enemy.sprite.set_instance_shader_parameter("contact", (0.32 if still else 0.85) * (1 - smoothstep(0, 0.2, t)))
 		if still or age < hold:
 			return
 		camera.set_frozen(false)
@@ -165,7 +179,7 @@ func _update() -> void:
 			else:
 				enemy.sprite.position.x = -direction * recoil * 6
 	var axis := Vector2(direction, -0.45)
-	if kind in [&"rock", &"slab"]:
+	if kind in [&"rock", &"slab", &"landing"]:
 		axis = Vector2(direction * 0.35, 1)
 	var impulse: float = profile.shake * cos(t * 86) * pow(maxf(0, 1 - t / 0.22), 2)
 	camera.impact_offset(axis * impulse)
@@ -180,7 +194,7 @@ func displacement(t: float, airborne: bool, vy: float) -> Vector2:
 
 
 func _draw() -> void:
-	if kind in [&"", &"slab", &"gap"]:
+	if kind in [&"", &"slab", &"landing", &"gap"]:
 		return
 	var color := Color(profile.color)
 	var gold := Color("ffe497")

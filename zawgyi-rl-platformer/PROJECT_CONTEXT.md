@@ -291,8 +291,16 @@ centre. After 72 warning ticks the rock accelerates at 1100 px/s² over
 Tune placement, body bounds, surface span, fall physics and 60 Hz timing
 in `forest_hazards.gd`. The shared `scripts/hazard_view.gd` layer draws
 visible traps from `assets/traps/forest/`, including six equal destruction
-cells and four independent debris cells. Adjust SHAKE and CHUNK_COUNT
-there. Reduced motion suppresses shake, rotation and flying debris.
+cells and four independent debris cells. Tune CHUNK_COUNT and burst spread
+there. The impact shadow uses the collision radius throughout warning and
+fall. A missed rock calls `rock_landed` in `impact_feedback_controller.gd`
+for shake, sound and vibration. Direct hits use the rock contact profile.
+Reduced motion suppresses shake, rotation and flying debris.
+
+The small and wide thorn crops measure 852 × 456 and 1130 × 383 source
+pixels at alpha above 100/255. They render at about 60 × 32 and 94 × 32 px.
+Tune the anchored sway and red tip highlights in `scripts/thorn_sway.gdshader`.
+Sway and sparks follow story steps so they stop during pause.
 Dedicated stone sounds are absent. Pitched footstep, skid and landing
 clips provide temporary crack, rumble and impact cues.
 
@@ -322,9 +330,17 @@ the existing swept player bounds and hazard retry path.
 
 The entrance and clearing have no enemies. `scripts/forest_actor.gd` shares
 SpriteFrames built from the original 1493 × 640 sheets. Fly and slither
-use two rows of four. Other clips use one row. Scene heights are 38, 43
+use two rows of four. Other clips use one row. Scene reference heights are 44, 43
 and 108 px for Spirit, Naga and guardian. Tune heights in their scenes,
-keeping collision dimensions independent of alert artwork.
+keeping collision dimensions independent of alert artwork. The Naga stays
+at 43 because its slithering silhouette already spans about 55 px across
+a 34 px collision body. Only the open-mouth alert frame shows clear fangs.
+
+`scripts/enemy_view.gd` maps eyes per frame in half-resolution sheet
+coordinates and controls lean, recoil before the crest rises, embers and
+alert recovery. Tune rim width and fire colours in `scripts/threat.gdshader`.
+Only enemy sprites share this material. The contact controller drives a
+separate short energy increase during its existing recoil sequence.
 
 On reaching x 8050 grounded, human play freezes simulation for
 `scenes/stone_guardian.tscn` at (8270, 405). The first awakening frame

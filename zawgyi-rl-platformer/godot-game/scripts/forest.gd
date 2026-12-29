@@ -159,6 +159,7 @@ func _ready() -> void:
 			add_child(impact)
 			impact.setup(hero, camera, overlay)
 			traps.slab_event.connect(_slab_event)
+			traps.rock_landed.connect(_rock_landed)
 		veil = ColorRect.new()
 		overlay.add_child(veil)
 		veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -389,6 +390,11 @@ func death_cause(reason: String) -> String:
 		return "success"
 	return "ground"
 
+func _rock_landed() -> void:
+	_land_offset = 0
+	impact.rock_landed(_effects_db, reduced_motion)
+
+
 func _slab_event(collapse: bool) -> void:
 	if collapse:
 		_land_offset = 0
@@ -467,6 +473,8 @@ func _begin_fall_death(env: Sim) -> void:
 		_play_sfx("Fall")
 
 func cancel_fall_death() -> void:
+	if traps:
+		traps.advance_rock(0.0)
 	# Safe to call at any time (also after the sequence completed):
 	# clears the shake/trail/sounds and restores the hero if needed.
 	reacting = false
@@ -513,6 +521,8 @@ func _play_defeat() -> void:
 func _update_fall_death(delta: float) -> void:
 	var t := _fall_death_time
 	if reacting:
+		if traps.state.contact == &"rock":
+			traps.advance_rock(maxf(0, t - impact.hold))
 		if reduced_motion:
 			_fall_death_active = t < 0.15
 			return
@@ -631,10 +641,8 @@ func render(env: Sim) -> void:
 		_camera_snap_pending = false
 	view = camera_visible_size()
 	if traps:
-		var shake := traps.sync(env.steps, camera.get_screen_center_position().x,
-			view.x, reduced_motion, _effects_db, _can_play() and not env.is_terminal())
-		if shake > 0:
-			_land_offset = shake
+		traps.sync(env.steps, camera.get_screen_center_position().x,
+			view.x, reduced_motion, _effects_db, _can_play() and not env.is_terminal(), env.x)
 	if checkpoints:
 		ambience.position.x = clampf(camera.position.x - Sim.WIDTH / 2, 0, layout.world_width - Sim.WIDTH)
 	if not _fall_death_active:

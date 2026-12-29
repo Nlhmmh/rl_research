@@ -11,7 +11,7 @@ const WIDE := preload("res://assets/traps/forest/trap-thorn-wide.png")
 const SWAY := preload("res://scripts/thorn_sway.gdshader")
 # Alpha bounds in original pixels, before Godot import downscaling.
 const SMALL_REGION := Rect2(84, 320, 852, 456)
-const WIDE_REGION := Rect2(59, 252, 1130, 382)
+const WIDE_REGION := Rect2(59, 251, 1130, 383)
 const SLAB := preload("res://assets/traps/forest/trap-crumbling-platform.png")
 const BREAKING := preload("res://assets/traps/forest/trap-crumbling-destroy.png")
 const ROCK := preload("res://assets/traps/forest/trap-falling-boulder.png")
@@ -19,9 +19,9 @@ const CHIPS := preload("res://assets/traps/forest/trap-rock-debris.png")
 const CRACK := preload("res://assets/audio/effects/zawgyi_footstep.mp3")
 const RUMBLE := preload("res://assets/audio/effects/zawgyi_skid.mp3")
 const IMPACT := preload("res://assets/audio/effects/zawgyi_land.mp3")
-const SHAKE := 2.0
 const CHUNK_COUNT := 7
 
+signal rock_landed
 signal slab_event(collapsing: bool)
 
 var state: H
@@ -31,6 +31,8 @@ var reduced := false
 var left := 0.0
 var right := 0.0
 var previous_step := -1
+var contact_time := 0.0
+var contact_rock := H.Trap.new()
 
 
 func _init(model: H) -> void:
@@ -69,24 +71,27 @@ func _init(model: H) -> void:
 		shadow.region_filter_clip_enabled = true
 		shadow.scale = sprite.scale * Vector2(1, 0.38)
 		shadow.position = sprite.position + Vector2(0.5, 0.25)
-		shadow.modulate = Color(0.08, 0.10, 0.06, 0.24)
+		shadow.modulate = Color(0.12, 0.025, 0.15, 0.46)
 		add_child(shadow)
 		sprite.material = vine_material
 		add_child(sprite)
 
 
-func sync(step: int, centre: float, width: float, still: bool, db: float, audible: bool) -> float:
+func sync(step: int, centre: float, width: float, still: bool, db: float, audible: bool, hero_x: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	left = centre - width / 2 - H.SPAN
 	right = centre + width / 2 + H.SPAN
 	for i in enemies.size():
-		enemies[i].sync(state.enemies[i], left, right, still)
+		enemies[i].sync(state.enemies[i], left, right, still, hero_x)
 	if reduced != still:
 		reduced = still
 		vine_material.set_shader_parameter("sway", 0.0 if still else 1.0)
 	queue_redraw()
 	if previous_step == step:
-		return 0
+		return
 	previous_step = step
+	vine_material.set_shader_parameter("phase_time", step / 60.0)
 	for i: int in H.LEDGES:
 		var slab := state.fragile[i]
 		if slab.age == 0 and left < slab.at.x and slab.at.x < right and audible:
@@ -98,11 +103,8 @@ func sync(step: int, centre: float, width: float, still: bool, db: float, audibl
 		if rock.age == 0 and left < rock.at.x and rock.at.x < right:
 			if rock.phase == P.WARNING and audible:
 				_sound(RUMBLE, db - 10, 0.48)
-			elif rock.phase == P.IMPACT:
-				if audible:
-					_sound(IMPACT, db - 2, 0.55)
-				return 0.0 if reduced else SHAKE
-	return 0
+			elif rock.phase == P.IMPACT and audible:
+				rock_landed.emit()
 
 
 func _sound(stream: AudioStream, db: float, pitch: float) -> void:
@@ -121,14 +123,46 @@ func _art(tex: Texture2D, point: Vector2, width: float, anchor: Vector2,
 		Rect2(Vector2(frame * cell.x, 0), cell), Color(1, 1, 1, alpha))
 
 
+# The simulator stops at contact. Finish only the artwork on the defeat clock.
+func advance_rock(seconds: float) -> void:
+	contact_time = seconds
+	queue_redraw()
+
+
+func _after_contact(rock: H.Trap) -> H.Trap:
+	var elapsed := rock.age / 60.0 + contact_time
+	var landing := sqrt(2.0 * H.DROP / H.GRAVITY)
+	if rock.phase == P.IMPACT:
+		elapsed += landing
+	contact_rock.at = rock.at
+	contact_rock.drop = minf(H.DROP, 0.5 * H.GRAVITY * elapsed * elapsed)
+	if elapsed < landing:
+		contact_rock.phase = P.FALLING
+		contact_rock.age = floori(elapsed * 60)
+	else:
+		contact_rock.age = floori((elapsed - landing) * 60)
+		contact_rock.phase = P.IMPACT if contact_rock.age < H.FADE else P.COOLDOWN
+	return contact_rock
+
+
 func _draw() -> void:
+	if not reduced:
+		for i in state.thorns.size():
+			var bush := state.thorns[i]
+			var t := ((previous_step + i * 53) % 137) / 40.0
+			if left < bush.position.x and bush.position.x < right and t < 1:
+				var tip := Vector2(bush.get_center().x + 8 * sin(i + t), bush.position.y - 12 * t)
+				draw_circle(tip, 1.15, Color(1, 0.13, 0.09, sin(PI * t)))
 	for i: int in H.LEDGES:
 		var slab := state.fragile[i]
 		if left < slab.at.x and slab.at.x < right:
 			_platform(slab)
 	for rock in state.rocks:
 		if left < rock.at.x and rock.at.x < right:
-			_boulder(rock)
+			if contact_time > 0 and rock.phase in [P.FALLING, P.IMPACT] and absf(rock.at.x - state.point.x) <= H.RADIUS:
+				_boulder(_after_contact(rock))
+			else:
+				_boulder(rock)
 
 
 func _platform(slab: H.Trap) -> void:
@@ -161,28 +195,38 @@ func _boulder(rock: H.Trap) -> void:
 	if rock.phase == P.WARNING:
 		alpha = smoothstep(0, 16, rock.age)
 		if not reduced:
-			for i in 4:
-				var t := fmod(rock.age / 38.0 + i * 0.25, 1)
-				_chip(point + Vector2(i * 13 - 20, 24 + 270 * t * t), i, 1 - t)
+			point.x += sin(rock.age * 0.85) * 0.9 * rock.age / rock.warning
+			for i in 2:
+				var t := clampf((rock.age - 9 - i * 29) / 32.0, 0, 1)
+				if t > 0 and t < 1:
+					var origin := point + Vector2(23 * i - 12, 25)
+					_chip(origin + Vector2(0, 112 * t * t), i, 0.72 * (1 - t))
+					draw_circle(origin + Vector2(0, 35 * t), 2 + 2 * t,
+						Color(0.76, 0.66, 0.52, 0.21 * sin(PI * t)))
+	if rock.phase == P.FALLING and not reduced:
+		for i in 5:
+			var t := fmod(rock.age / 17.0 + i * 0.2, 1)
+			var trail := point + Vector2((i - 2) * 12, -minf(rock.drop, 18 + 58 * t))
+			draw_circle(trail, 3 + 5 * t, Color(0.85, 0.71, 0.58, 0.34 * (1 - t)))
+			_chip(trail, i, 1 - t)
 	if rock.phase == P.IMPACT:
 		alpha = 1 - smoothstep(0, H.FADE, rock.age)
-		_burst(rock.at, rock.age)
-	_boulder_shadow(rock, alpha)
+		if state.contact != &"rock":
+			_burst(rock.at, rock.age, 1.4)
+	_boulder_shadow(rock, 1.0 if rock.phase == P.WARNING else alpha)
 	draw_set_transform(point, 0 if reduced else rock.drop / 155)
 	_art(ROCK, Vector2.ZERO, 2 * H.RADIUS * 1024 / 710, Vector2(0.5, 0.502), alpha)
 	draw_set_transform(Vector2.ZERO)
 
 
 func _boulder_shadow(rock: H.Trap, alpha: float) -> void:
-	# A high rock casts a diffuse shadow that tightens near the ground.
-	var near := 0.0 if reduced else smoothstep(0, H.DROP, rock.drop)
-	var radius := H.RADIUS * lerpf(1.18, 0.98, near)
-	var softness := lerpf(0.62, 0.24, near)
-	draw_set_transform(rock.at, 0, Vector2(1, 0.17))
-	for i in 8:
-		var inset := softness * i / 7.0
-		var opacity := alpha * lerpf(0.085, 0.16, near)
-		draw_circle(Vector2.ZERO, radius * (1 - inset), Color(0.025, 0.055, 0.035, opacity))
+	var warning := smoothstep(0, rock.warning, rock.age) if rock.phase == P.WARNING else 1.0
+	var near := smoothstep(0, H.DROP, rock.drop)
+	draw_set_transform(rock.at, 0, Vector2(1, 0.16))
+	# Feather the shadow inward, keeping its outer edge at the impact radius.
+	for i in 6:
+		var radius := H.RADIUS * (1 - i * lerpf(0.12, 0.06, near))
+		draw_circle(Vector2.ZERO, radius, Color(0.045, 0.06, 0.035, alpha * (0.045 + 0.06 * warning + 0.05 * near)))
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -190,12 +234,12 @@ func _chip(point: Vector2, index: int, alpha: float) -> void:
 	_art(CHIPS, point, 12, Vector2(0.5, 0.5), alpha, index % 4, 4)
 
 
-func _burst(point: Vector2, age: int) -> void:
+func _burst(point: Vector2, age: int, force := 1.0) -> void:
 	if reduced or age >= H.FADE:
 		return
 	var t := float(age) / H.FADE
 	for i in CHUNK_COUNT:
 		var x := (2.0 * i / (CHUNK_COUNT - 1) - 1) * (16 + 48 * t)
 		var y := 120 * t * t - (90 + i % 3 * 20) * t
-		_chip(point + Vector2(x, y), i, 1 - t)
-		draw_circle(point + Vector2(x, -10 * t), 4 + 9 * t, Color(0.8, 0.68, 0.53, 0.32 * (1 - t)))
+		_chip(point + Vector2(x, y) * force, i, 1 - t)
+		draw_circle(point + Vector2(x, -10 * t), (4 + 9 * t) * force, Color(0.8, 0.68, 0.53, 0.32 * (1 - t)))
