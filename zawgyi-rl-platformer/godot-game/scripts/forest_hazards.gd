@@ -1,5 +1,7 @@
 extends RefCounted
 ## Story only. All durations in simulation ticks at 60 Hz.
+const Patrol = preload("res://scripts/forest_patrol.gd")
+var enemies: Array[Patrol] = []
 enum Phase { STABLE, WARNING, COLLAPSING, INACTIVE, REGENERATING, WAITING, FALLING, IMPACT, COOLDOWN }
 const LEDGES := [7, 9, 12, 14]
 const SPAN := 120.0
@@ -48,6 +50,8 @@ var fringes: Array[Rect2] = []
 
 
 func _init(ground: Array) -> void:
+	for route: Array in Patrol.ROUTES:
+		enemies.append(Patrol.new(route, ground[route[0]]))
 	for row: Array in BUSHES:
 		var size: Vector2 = CROWNS[row[2]]
 		var fringe: Vector2 = FRINGES[row[2]]
@@ -67,7 +71,16 @@ func _init(ground: Array) -> void:
 	reset()
 
 
+# Snapshot of the winning swept test. Never used to decide a collision.
+var contact := &"gap"
+var point := Vector2.ZERO
+var actor_index := -1
+
 func reset() -> void:
+	contact = &"gap"
+	actor_index = -1
+	for enemy in enemies:
+		enemy.reset()
 	for slab: Trap in fragile.values():
 		slab.enter(Phase.STABLE)
 	for rock in rocks:
@@ -107,8 +120,21 @@ func advance(old: Vector2, feet: Vector2, dt: float) -> bool:
 				if slab.age >= FADE and not volume.intersects(swept):
 					slab.enter(Phase.STABLE)
 	var hit := false
+	for enemy in enemies:
+		var before := enemy.bounds
+		enemy.advance(feet, dt)
+		var volume := before.merge(enemy.bounds)
+		if swept.intersects(volume):
+			contact = &"spirit" if enemy.flying else &"naga"
+			point = swept.intersection(volume).get_center()
+			actor_index = enemies.find(enemy)
+			hit = true
 	for i in thorns.size():
 		if swept.intersects(thorns[i]) or swept.intersects(fringes[i]):
+			contact = &"thorn"
+			var thorn := thorns[i] if swept.intersects(thorns[i]) else fringes[i]
+			point = swept.intersection(thorn).get_center()
+			actor_index = -1
 			hit = true
 	for rock in rocks:
 		var inside := absf(feet.x - rock.at.x) <= rock.trigger and feet.y <= rock.at.y + 4
@@ -129,6 +155,9 @@ func advance(old: Vector2, feet: Vector2, dt: float) -> bool:
 				var dy := maxf(0, maxf(start.y - swept.end.y,
 					swept.position.y - (start.y + rock.drop - previous)))
 				if dx * dx + dy * dy <= RADIUS * RADIUS:
+					contact = &"rock"
+					point = start.clamp(swept.position, swept.end)
+					actor_index = -1
 					hit = true
 				if rock.drop >= DROP:
 					rock.enter(Phase.IMPACT)

@@ -3,6 +3,13 @@ extends RefCounted
 static var installed := false
 
 const MY := {
+	"Ancient Stone Guardian": "ရှေးဟောင်းကျောက်ရုပ်စောင့်",
+	"Who dares disturb the silence of this ancient forest?": "ဒီရှေးဟောင်းတောကြီးရဲ့ တိတ်ဆိတ်ငြိမ်သက်မှုကို ဘယ်သူ နှောင့်ယှက်ဝံ့တာလဲ။",
+	"I am an alchemist seeking the Philosopher's Stone.": "ကျွန်တော်က ဓာတ်လုံးကို ရှာဖွေနေတဲ့ ဇော်ဂျီတစ်ယောက်ပါ။",
+	"Many have sought its power. Few have understood its purpose.": "ဓာတ်လုံးရဲ့ အစွမ်းကို လိုချင်သူ များလှတယ်။ ဘာအတွက် သုံးရမယ်ဆိုတာ နားလည်သူတော့ ရှားတယ်။",
+	"I seek wisdom, not power.": "ကျွန်တော် ရှာဖွေနေတာ အစွမ်းတန်ခိုး မဟုတ်ပါဘူး။ ဉာဏ်ပညာပါ။",
+	"You have shown courage, trust and determination.": "မင်းမှာ သတ္တိ၊ ယုံကြည်မှုနဲ့ ဇွဲလုံ့လ ရှိကြောင်း ပြသခဲ့ပြီ။",
+	"Proceed, young alchemist. The Heart of the Forest awaits you.": "ရှေ့ဆက်သွားပါ၊ ဇော်ဂျီလေး။ တောရဲ့နှလုံးသားက မင်းကို စောင့်ကြိုနေတယ်။",
 	"Checkpoint Activated": "ပြန်စမှတ် အသက်ဝင်ပြီ",
 	"Tay Yi": "တေးရီ",
 	"Zawgyi": "ဇော်ဂျီ",

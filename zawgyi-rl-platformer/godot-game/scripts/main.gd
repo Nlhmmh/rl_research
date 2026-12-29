@@ -685,6 +685,7 @@ func _pause_menu() -> void:
 		return
 	_stop()
 	if forest and forest.has_method("set_camera_frozen"):
+		forest.clear_impact()
 		forest.call("set_camera_frozen", true)
 	var body := _dialog("Paused", 326 if DisplayServer.is_touchscreen_available() else 306)
 	screen.label(body, "Himavanta Forest", 14, Fantasy.MUTED)
@@ -867,7 +868,7 @@ func _fall_death_pending() -> bool:
 
 func _physics_process(_delta: float) -> void:
 	# The cinematic intro is presentation only: no simulation steps run during it.
-	if not running or suspended or not intro_done:
+	if not running or suspended or not intro_done or encounter:
 		# After a terminal episode the simulation stops, but the
 		# ravine-death presentation may still be running. Keep the
 		# refresh loop alive so the result dialog waits for the
@@ -889,6 +890,8 @@ func _physics_process(_delta: float) -> void:
 	for i in range(speed if watching else 1):
 		env.step(policy.choose(env.observe()) if watching else (0 if _input_hold else controls.action()))
 		if not watching and forest.checkpoints.advance(env):
+			if forest.impact and not env.is_terminal():
+				forest.impact.pulse(18, true, true)
 			notice.text = tr("Checkpoint Activated")
 			_start_notice_hint()
 			_play_chime()
@@ -902,6 +905,8 @@ func _physics_process(_delta: float) -> void:
 			_audio()
 			break
 	forest.render(env)
+	if running and not watching and env.grounded and forest.guardian and forest.guardian.ready_for(env.x):
+		_begin_guardian()
 	if not running or env.steps - last_refresh >= 12 or last_refresh == 0:
 		_refresh()
 
@@ -986,7 +991,10 @@ func _pad_state() -> void:
 			var was: bool = pad.get("pad_pressed")
 			pad.call("set_held", held)
 			if held and not was and not screen.reduced:
-				Input.vibrate_handheld(28)
+				if forest and forest.impact:
+					forest.impact.pulse(35 if key == "leap" else 28)
+				else:
+					Input.vibrate_handheld(28)
 
 
 func _back() -> void:
@@ -1048,6 +1056,8 @@ func _notification(what: int) -> void:
 		_back()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
 		suspended = true
+		if forest:
+			forest.clear_impact()
 		dialogue_touches.clear()
 		_input_hold = false
 		_hold_index = -1
@@ -1235,6 +1245,14 @@ func _after_walk() -> void:
 	encounter.start(forest, screen, settings.get_value("game", "effects", 1.0))
 	_play_chime()
 
+func _begin_guardian() -> void:
+	controls.clear()
+	_reset_pads()
+	hud.hide()
+	encounter = forest.guardian
+	encounter.finished.connect(_conversation_finished, CONNECT_ONE_SHOT)
+	encounter.start(forest, screen, settings.get_value("game", "effects", 1.0))
+
 func _conversation_finished() -> void:
 	encounter.cancel()
 	encounter = null
@@ -1243,7 +1261,10 @@ func _conversation_finished() -> void:
 	_hold_index = -1
 	_hold_key = -1
 	_input_hold = not _inputs_released()
-	_finish_intro()
+	if intro_done:
+		hud.show()
+	else:
+		_finish_intro()
 
 func _finish_intro() -> void:
 	if intro_done:

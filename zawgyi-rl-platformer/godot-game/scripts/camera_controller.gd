@@ -25,6 +25,7 @@ var _target_vx := 0.0
 var _grounded := true
 var _has_target := false
 var _frozen := false
+var _impact_active := false
 var _reduced_motion := false
 var _speed_multiplier := 1.0
 var _look := 0.0
@@ -199,3 +200,10 @@ func _process(delta: float) -> void:
 		desired.y = position.y
 	var weight := 1.0 - exp(-POSITION_SMOOTHING_SPEED * scaled_delta)
 	position = _clamp_to_world(position.lerp(desired, weight), vis)
+	if _impact_active:
+		offset = _clamp_to_world(position + offset, vis) - position
+
+
+func impact_offset(impulse: Vector2) -> void:
+	_impact_active = impulse != Vector2.ZERO
+	offset = _clamp_to_world(position + impulse, visible_size()) - position if _impact_active else Vector2.ZERO

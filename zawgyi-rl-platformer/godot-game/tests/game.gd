@@ -30,6 +30,8 @@ func run() -> void:
 	await process_frame
 	check_background(game.forest)
 	check_story(game)
+	check_guardian(game, false)
+	check_guardian(game, true)
 	game.restart()
 	assert(game.forest.checkpoints.reached == 0)
 	Input.action_press("move_right")
@@ -225,9 +227,56 @@ const Sim = preload("res://scripts/environment.gd")
 const H = Sim.Hazards
 
 
+func check_guardian(game: Node, skip: bool) -> void:
+	game.restart()
+	assert(game.forest.guardian == null)
+	game.forest.build_guardian()
+	var guardian: Node = game.forest.guardian
+	game.env.x = 8052
+	game.env.y = 405
+	game._physics_process(0)
+	assert(game.encounter == guardian and not game.hud.visible)
+	var steps: int = game.env.steps
+	game._physics_process(0)
+	assert(game.env.steps == steps)
+	if skip:
+		guardian.skip()
+	else:
+		guardian.sequence.custom_step(3)
+		assert(guardian.dialogue.lines.size() == 6 and guardian.actor.animation == &"talk")
+		var key := InputEventKey.new()
+		key.pressed = true
+		key.keycode = KEY_ENTER
+		for i in 6:
+			assert(guardian.dialogue.index == i)
+			guardian.dialogue._process(4.0)
+			guardian.handle(key)
+			if i == 0:
+				assert(guardian.actor.animation == &"idle")
+	guardian.dialogue.transition.custom_step(1)
+	guardian.sequence.custom_step(1)
+	assert(game.encounter == null and game.hud.visible and not guardian.ready_for(8052))
+	assert(guardian.actor.animation == &"idle" and not game.forest.camera._frozen)
+	game._physics_process(0)
+	assert(game.env.steps == steps + 1)
+
+
 func check_hazards() -> void:
 	assert(Sim.new().hazards == null)
 	var env := Sim.new(Sim.STORY)
+	var initial := env.observe_enemies_v1()
+	assert(initial.size() == 8)
+	for enemy in env.hazards.enemies:
+		for tick in 260:
+			enemy.advance(Vector2.ZERO, Sim.DT)
+			assert(enemy.at.x >= enemy.left and enemy.at.x <= enemy.right)
+		enemy.advance(enemy.at, Sim.DT)
+		assert(enemy.state == H.Patrol.State.ALERT)
+		for tick in enemy.warning + 1:
+			enemy.advance(enemy.at, Sim.DT)
+		assert(enemy.state == H.Patrol.State.PATROL)
+	env.reset()
+	assert(initial == env.observe_enemies_v1())
 	var slab := env.hazards.fragile[7]
 	var rock := env.hazards.rocks[0]
 	var death_step := 0
@@ -289,11 +338,20 @@ func check_story(game: Node) -> void:
 	assert(env.level == "forest_story" and not env.timed)
 	assert(env.ground.size() == 17 and game.forest.terrain._anchors.size() == 17)
 	assert(game.forest.camera.limit_right == env.world_width)
+	for view: Node in game.forest.traps.enemies:
+		var frames: SpriteFrames = view.sprite.sprite_frames
+		var flying := frames.has_animation(&"fly")
+		assert(frames.get_frame_count(&"fly" if flying else &"slither") == 8)
+		assert(frames.get_frame_count(&"alert") == (4 if flying else 6))
+		assert(frames.get_frame_count(&"idle") == 6 and not frames.get_animation_loop(&"alert"))
 	# Run continuously, launching 18–20 pixels before each lip.
 	for i in range(16):
 		var edge: int = env.ground[i][1]
 		while env.x < edge - 20 and not env.is_terminal():
 			var action := 2
+			for enemy: H.Patrol in env.hazards.enemies:
+				if env.grounded and enemy.baseline > env.y - 60 and enemy.at.x - env.x <= 76 and enemy.at.x > env.x:
+					action = 5
 			for bush: Rect2 in env.hazards.thorns:
 				if env.grounded and absf(bush.get_center().x - env.x - 80) <= 1:
 					action = 5
@@ -332,6 +390,10 @@ func check_story(game: Node) -> void:
 		var spawn := Vector2(env.x, env.y)
 		assert(game.forest.checkpoints.spawn == spawn)
 		if i == 6:
+			env.x = env.hazards.enemies[1].at.x
+			game._physics_process(0)
+			assert(game.running and Vector2(env.x, env.y) == spawn)
+			assert(env.hazards.enemies[1].tick == 0)
 			env.x = env.hazards.thorns[2].get_center().x
 			env.y = env.surface(8)
 			game._physics_process(0)

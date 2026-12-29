@@ -26,7 +26,7 @@ const PROPS := [
 	[11, 414, GUARD, 146, true], [12, 85, LAMP, 85, false],
 	[13, 177, ARCH, 210, true], [14, 72, GUARD, 138, false],
 	[15, 68, LAMP, 95, true],
-	[16, 265, LAMP, 76, false], [16, 337, GUARD, 142, false],
+	[16, 265, LAMP, 76, false],
 	[16, 562, ARCH, 236, false], [16, 672, LAMP, 76, true],
 ]
 var shrines: Array[Node2D] = []

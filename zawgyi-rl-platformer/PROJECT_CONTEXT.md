@@ -20,9 +20,8 @@ layout. Watch AI, training and evaluation use the classic layout.
 The interface supports English and Burmese (မြန်မာ) Unicode throughout.
 
 The project's purpose is learning, experimenting with, and visualizing
-reinforcement learning — not a complex platformer. There are no enemies,
-combat, spells, inventory, multiple levels, or scripted solution paths: the
-AI must learn through trial and error from rewards alone.
+reinforcement learning — not a complex platformer. Enemies appear only in human play.
+Classic agents learn from rewards without scripted solution paths.
 
 | Mode | Where it runs | Behaviour |
 | --- | --- | --- |
@@ -232,8 +231,7 @@ windows.
 and gameplay read that instance. `Sim.new()` defaults to `forest_classic`.
 `Sim.new(Sim.STORY)` selects the untimed `forest_story` layout, 8568 × 540
 with spawn (80, 420), goal (8410, 405) and 17 inclusive [left, right, feet Y]
-platforms. Adjacent sections share a safe platform. The x boundaries below
-reserve room for future dialogue without adding triggers.
+platforms. Adjacent sections share a safe platform. The table lists world x coordinates.
 
 | Section | x range | Gaps | Shrine centre (x, y) |
 | --- | --- | ---: | --- |
@@ -255,7 +253,7 @@ instances per human run. Grounded progress past each shrine's left trigger
 The crystal pulses, VictorySparkle plays and the localized HUD hint fades.
 After a fall, `main.gd` clears input and restores stationary feet at the last
 shrine or entrance. The camera relocates under the fall fade. Reduced motion
-retries immediately. Steps, furthest progress, gap credits and completed
+retries gaps immediately and shows a 150 ms tint on contact. Steps, furthest progress, gap credits and completed
 encounters survive. A full restart clears all of them. No checkpoint file
 is written.
 
@@ -297,6 +295,50 @@ cells and four independent debris cells. Adjust SHAKE and CHUNK_COUNT
 there. Reduced motion suppresses shake, rotation and flying debris.
 Dedicated stone sounds are absent. Pitched footstep, skid and landing
 clips provide temporary crack, rumble and impact cues.
+
+Story contact uses the swept overlap recorded in `forest_hazards.gd`.
+Tune the six profiles in `godot-game/scripts/impact_feedback_controller.gd`.
+A 70–90 ms visual hold precedes recoil and the eight-frame defeat clip.
+Only the view moves. Airborne hits continue down during defeat. Reduced
+motion keeps restrained colour, sound and haptics. Gaps and collapsing
+slabs skip the hold and recoil. Headless runs omit the controller.
+Dedicated spirit, bite, thorn and boulder hit recordings are missing.
+The controller uses the opening of the existing magic sparkle for spirits
+and pitched landing transients for physical hits before the Fall cue.
+
+### Chapter I patrols and guardian
+
+`scripts/forest_patrol.gd` sets centre bounds, flight heights, detection,
+collision sizes, 48 idle ticks and turn easing. Spirits move at up to 72 px/s,
+bob ±6 px and warn for 42 ticks. Nagas move at up to 54 px/s and warn for
+57 ticks. Leaving the detection margin rearms the warning. Contact uses
+the existing swept player bounds and hazard retry path.
+
+| Trial | Spirit centre x | Naga centre x |
+| --- | --- | --- |
+| Courage | 2320–2410 | — |
+| Trust | 3920–4015, 4760–4860 | 3505–3585 |
+| Determination | 5820–5910, 6650–6680 | 6305–6334, 7145–7173 |
+
+The entrance and clearing have no enemies. `scripts/forest_actor.gd` shares
+SpriteFrames built from the original 1493 × 640 sheets. Fly and slither
+use two rows of four. Other clips use one row. Scene heights are 38, 43
+and 108 px for Spirit, Naga and guardian. Tune heights in their scenes,
+keeping collision dimensions independent of alert artwork.
+
+On reaching x 8050 grounded, human play freezes simulation for
+`scenes/stone_guardian.tscn` at (8270, 405). The first awakening frame
+is dormant. The eight-frame awakening uses the existing stone hum.
+Dedicated grinding, hiss and Spirit warning clips are unavailable.
+`scripts/stone_guardian.gd` controls framing, shake, debris and dialogue
+through the shared conversation controls. Completion and skipping leave
+the guardian idle until a full restart. Headless play omits the scene.
+
+`Sim.observe_enemies_v1()` is a story-only diagnostic sensor. Each row in
+ROUTES order contains flying flag, relative x/y, facing sign, velocity x/y
+(px/s), state (0 idle, 1 patrol, 2 alert), ticks remaining, relative collision
+top-left x/y and width/height. Positions are in pixels relative to player
+feet. This sensor alone does not describe terrain or other hazards.
 
 ### Classic research contract
 
@@ -390,7 +432,7 @@ Touch (`touch_pad.gd`, 221 lines): custom-drawn discs (no StyleBox); hit
 rect = diameter+12, visuals centred. Left/right 102px, leap 126px visible
 (aspect-scaled by `clamp(pads.h/540,1,1.35)` via `set_diameters()` on resize,
 hit = diameter+12); leap disc bottom-right with breathe glow, activation
-ripple + particles on fresh press only; fresh press vibrates handheld 28ms
+ripple + particles on fresh press only; fresh press vibrates handheld 28ms for movement or 35ms for leap
 unless reduced motion. Touch tracking is by screen-touch index against pad
 rects; released touches always clear pads. Touch controls appear on touch
 devices and web. The full-screen pads overlay is click-through
@@ -746,11 +788,11 @@ stopped, camera unfrozen.
 
 ### 11.7 Falling-death cinematic (`forest.gd`)
 
-Presentation-only, for `reason=="Fall"` only (termination timing unchanged;
+For gap falls only (`reason=="Fall"` without hazard contact, termination timing unchanged,
 no `lose` pose, no imaginary floor, no ground-collapse animation). Total
 0.9s: A 0–0.2s intro frames 01–02 (10fps); B 0.2–0.5s loop frames 03–06,
 tilt ramps to 8°, golden `FallDeathTrail` (10 particles) only here, decaying
-camera-offset shake 0–0.45s (background never faded); C 0.5–0.7s fade,
+camera-offset shake 0–0.45s in classic only (story uses an edge fade); C 0.5–0.7s fade,
 hero hidden; D 0.7–0.9s staging. Visual fall continues with sim gravity.
 Assets: `raw_assets/zawgyi-fall-death-spritesheet.png` →
 `tools/process_fall_death_assets.py` →
@@ -1517,11 +1559,10 @@ user changes; no destructive Git commands; commit/push only when asked
 9. `tests/game.gd` fix + legacy `npm run test:run` when those areas change.
 
 **Future directions** (not implemented): multiple levels, moving platforms,
-additional hazard types, Burmese-mythology creatures/enemies, magic abilities,
+additional hazard types, magic abilities,
 collectibles, procedural levels, side-by-side agent comparison, algorithms
 beyond Q-learning/DQN, competitions, richer training visualization, and
-increasing difficulty. The reserved songbird (§11.8) is the likeliest first
-story addition.
+increasing difficulty.
 
 ## 21. Source-of-truth map
 

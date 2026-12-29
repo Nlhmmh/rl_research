@@ -27,7 +27,10 @@ Paths here are relative to the game directory, `zawgyi-rl-platformer/`.
   Human Play has unlimited time. AI stops on goal, fall or step 1,200.
 - Keep Chapter I hazards in `godot-game/scripts/forest_hazards.gd` and their
   presentation in `godot-game/scripts/hazard_view.gd`. Only story creates
-  hazard state. Verify the route, retries and classic policies with
+  hazard state. Keep fixed-tick patrols in `scripts/forest_patrol.gd` and
+  their sprites in `scripts/enemy_view.gd`. Keep the guardian in human
+  presentation only. Never append story sensors to classic observations.
+  Verify the route, retries and classic policies with
   `tests/game.gd` after changing placements or timings.
 - Keep the Compatibility renderer, landscape controls, focus reset, keyboard
   and multitouch. Check desktop and compact layouts. Route text through

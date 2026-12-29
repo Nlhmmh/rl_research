@@ -1,6 +1,10 @@
 extends Node2D
 ## One shared draw layer and one effects voice per story scene.
 const H = preload("res://scripts/forest_hazards.gd")
+const Spirit = preload("res://scenes/forest_spirit.tscn")
+const Naga = preload("res://scenes/forest_naga.tscn")
+const EnemyView = preload("res://scripts/enemy_view.gd")
+var enemies: Array[EnemyView] = []
 const P = H.Phase
 const SMALL := preload("res://assets/traps/forest/trap-thorn-small.png")
 const WIDE := preload("res://assets/traps/forest/trap-thorn-wide.png")
@@ -18,6 +22,8 @@ const IMPACT := preload("res://assets/audio/effects/zawgyi_land.mp3")
 const SHAKE := 2.0
 const CHUNK_COUNT := 7
 
+signal slab_event(collapsing: bool)
+
 var state: H
 var voice := AudioStreamPlayer.new()
 var vine_material := ShaderMaterial.new()
@@ -29,6 +35,10 @@ var previous_step := -1
 
 func _init(model: H) -> void:
 	state = model
+	for enemy in state.enemies:
+		var view: EnemyView = (Spirit if enemy.flying else Naga).instantiate()
+		add_child(view)
+		enemies.append(view)
 	z_index = 3
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(voice)
@@ -68,6 +78,8 @@ func _init(model: H) -> void:
 func sync(step: int, centre: float, width: float, still: bool, db: float, audible: bool) -> float:
 	left = centre - width / 2 - H.SPAN
 	right = centre + width / 2 + H.SPAN
+	for i in enemies.size():
+		enemies[i].sync(state.enemies[i], left, right, still)
 	if reduced != still:
 		reduced = still
 		vine_material.set_shader_parameter("sway", 0.0 if still else 1.0)
@@ -79,9 +91,9 @@ func sync(step: int, centre: float, width: float, still: bool, db: float, audibl
 		var slab := state.fragile[i]
 		if slab.age == 0 and left < slab.at.x and slab.at.x < right and audible:
 			if slab.phase == P.WARNING:
-				_sound(CRACK, db - 9, 0.75)
+				slab_event.emit(false)
 			elif slab.phase == P.COLLAPSING:
-				_sound(IMPACT, db - 4, 0.8)
+				slab_event.emit(true)
 	for rock in state.rocks:
 		if rock.age == 0 and left < rock.at.x and rock.at.x < right:
 			if rock.phase == P.WARNING and audible:
@@ -155,12 +167,22 @@ func _boulder(rock: H.Trap) -> void:
 	if rock.phase == P.IMPACT:
 		alpha = 1 - smoothstep(0, H.FADE, rock.age)
 		_burst(rock.at, rock.age)
-	else:
-		draw_set_transform(rock.at, 0, Vector2(1, 0.18))
-		draw_circle(Vector2.ZERO, H.RADIUS, Color("703019a0"))
-		draw_circle(Vector2.ZERO, H.RADIUS, Color("ffbe68c0"), false, 3)
+	_boulder_shadow(rock, alpha)
 	draw_set_transform(point, 0 if reduced else rock.drop / 155)
 	_art(ROCK, Vector2.ZERO, 2 * H.RADIUS * 1024 / 710, Vector2(0.5, 0.502), alpha)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _boulder_shadow(rock: H.Trap, alpha: float) -> void:
+	# A high rock casts a diffuse shadow that tightens near the ground.
+	var near := 0.0 if reduced else smoothstep(0, H.DROP, rock.drop)
+	var radius := H.RADIUS * lerpf(1.18, 0.98, near)
+	var softness := lerpf(0.62, 0.24, near)
+	draw_set_transform(rock.at, 0, Vector2(1, 0.17))
+	for i in 8:
+		var inset := softness * i / 7.0
+		var opacity := alpha * lerpf(0.085, 0.16, near)
+		draw_circle(Vector2.ZERO, radius * (1 - inset), Color(0.025, 0.055, 0.035, opacity))
 	draw_set_transform(Vector2.ZERO)
 
 

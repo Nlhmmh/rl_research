@@ -128,9 +128,15 @@ func _register_death_frames(frames: SpriteFrames, name_id: String, first: int, c
 const StoryForest = preload("res://scripts/story_forest.gd")
 var layout := Sim.new()
 const HazardView = preload("res://scripts/hazard_view.gd")
+var guardian: Node2D
 var traps: HazardView
 var checkpoints: StoryForest
 var veil: ColorRect
+const ImpactFeedbackController = preload("res://scripts/impact_feedback_controller.gd")
+var impact: ImpactFeedbackController
+var contact_delay := 0.0
+var airborne := false
+var reacting := false
 
 
 func _ready() -> void:
@@ -142,10 +148,17 @@ func _ready() -> void:
 		add_child(checkpoints)
 		checkpoints.z_index = 1
 		checkpoints.build(layout)
+		if DisplayServer.get_name() != "headless":
+			build_guardian()
 		traps = HazardView.new(layout.hazards)
 		add_child(traps)
 		var overlay := CanvasLayer.new()
 		add_child(overlay)
+		if DisplayServer.get_name() != "headless":
+			impact = ImpactFeedbackController.new()
+			add_child(impact)
+			impact.setup(hero, camera, overlay)
+			traps.slab_event.connect(_slab_event)
 		veil = ColorRect.new()
 		overlay.add_child(veil)
 		veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -225,6 +238,13 @@ func fit(vp := Vector2.ZERO) -> void:
 	if camera and camera.has_method("refresh_zoom_target"):
 		camera.call("refresh_zoom_target", false)
 	view = vp / camera.zoom.x if camera and camera.zoom.x > 0.0 else Vector2(Sim.WIDTH, Sim.HEIGHT)
+
+
+func build_guardian() -> void:
+	guardian = load("res://scenes/stone_guardian.tscn").instantiate()
+	guardian.position = Vector2(layout.ground[16][0] + 422, layout.surface(16))
+	guardian.z_index = 2
+	add_child(guardian)
 
 
 func set_camera_frozen(on: bool) -> void:
@@ -369,16 +389,38 @@ func death_cause(reason: String) -> String:
 		return "success"
 	return "ground"
 
+func _slab_event(collapse: bool) -> void:
+	if collapse:
+		_land_offset = 0
+	impact.slab(collapse, _effects_db, reduced_motion)
+
+
+func clear_impact() -> void:
+	if impact:
+		_land_offset = 0
+		traps.voice.stop()
+		if _fall_death_active:
+			cancel_fall_death()
+			veil.color.a = 0
+		else:
+			impact.clear()
+
+
 func fall_death_in_progress() -> bool:
 	return _fall_death_active
 
 func _begin_fall_death(env: Sim) -> void:
-	if _fall_death_active:
+	if _fall_death_active or (impact and _prev.get("reason") == "Fall"):
 		# Repeated death events must not restart the cinematic.
 		return
-	# Accelerated playback or Reduced motion: skip the cinematic
-	# (batch evaluation / reduced motion never show it).
-	if playback_speed != 1 or reduced_motion:
+	# Reduced motion keeps a single restrained contact cue.
+	if playback_speed != 1:
+		return
+	if impact:
+		_land_offset = 0
+		hero_fx.reset_effects()
+		impact.begin(traps, reduced_motion, _effects_db)
+	if reduced_motion and (not impact or not env.hazard_hit):
 		return
 	# Backup the hero transform so restart/cancel can restore it.
 	_fall_death_backup = {
@@ -396,6 +438,14 @@ func _begin_fall_death(env: Sim) -> void:
 	_fall_death_time = 0.0
 	_fall_death_sfx_played = false
 	_fall_death_tilt = 0.0
+	reacting = env.hazard_hit and impact != null
+	if reacting:
+		airborne = not env.grounded
+		_fall_death_vy = env.vy
+		contact_delay = 0.0 if reduced_motion else impact.hold + 0.105
+		if reduced_motion:
+			_play_sfx("Fall")
+		return
 	if env.hazard_hit:
 		_play_defeat()
 		_play_sfx("Fall")
@@ -419,6 +469,9 @@ func _begin_fall_death(env: Sim) -> void:
 func cancel_fall_death() -> void:
 	# Safe to call at any time (also after the sequence completed):
 	# clears the shake/trail/sounds and restores the hero if needed.
+	reacting = false
+	if impact:
+		impact.clear()
 	var was_active := _fall_death_active
 	_fall_death_active = false
 	if _fall_death_trail:
@@ -459,6 +512,17 @@ func _play_defeat() -> void:
 
 func _update_fall_death(delta: float) -> void:
 	var t := _fall_death_time
+	if reacting:
+		if reduced_motion:
+			_fall_death_active = t < 0.15
+			return
+		hero.position = _fall_death_backup.position + impact.displacement(maxf(0, t - impact.hold), airborne, _fall_death_vy)
+		t -= contact_delay
+		if t < 0:
+			return
+		if hero.animation != &"lose":
+			_play_defeat()
+			_play_sfx("Fall")
 	if hero.animation == &"lose":
 		# Let all eight defeat frames play in place before covering the retry.
 		var frames := hero.sprite_frames
@@ -490,7 +554,7 @@ func _update_fall_death(delta: float) -> void:
 	# offset oscillation while the descent begins, settling to zero
 	# well before the dialog. Applied via camera.offset (like the
 	# landing shake), so the whole world view shakes together.
-	if t < FALL_SHAKE_DURATION:
+	if not checkpoints and t < FALL_SHAKE_DURATION:
 		var decay := 1.0 - t / FALL_SHAKE_DURATION
 		decay *= decay
 		camera.offset = Vector2(
@@ -520,9 +584,14 @@ func _update_fall_death(delta: float) -> void:
 		_fall_death_active = false
 
 func _process(delta: float) -> void:
+	if impact:
+		impact.advance(delta)
 	if _land_offset != 0.0:
 		_land_offset = move_toward(_land_offset, 0.0, delta * 40.0)
-		camera.offset.y = _land_offset
+		if impact:
+			camera.impact_offset(Vector2(0, _land_offset))
+		else:
+			camera.offset.y = _land_offset
 	if _fall_death_active:
 		_fall_death_time += delta
 		_update_fall_death(delta)
@@ -563,7 +632,7 @@ func render(env: Sim) -> void:
 	view = camera_visible_size()
 	if traps:
 		var shake := traps.sync(env.steps, camera.get_screen_center_position().x,
-			view.x, reduced_motion, _effects_db, _can_play())
+			view.x, reduced_motion, _effects_db, _can_play() and not env.is_terminal())
 		if shake > 0:
 			_land_offset = shake
 	if checkpoints:
@@ -634,10 +703,12 @@ func render(env: Sim) -> void:
 			_play_sfx("Skid")
 		if not was_grounded and env.grounded:
 			var strength := clampf(absf(prev_vy) / 450.0, 0.0, 1.0)
+			if impact:
+				impact.pulse(15)
 			_play_sfx("Land")
 			hero_fx.call("burst", true, strength)
 			hero_fx.call("squash_on", hero, strength * (0.4 if reduced_motion else 1.0))
-			if prev_vy > LAND_SHAKE_VY and not reduced_motion:
+			if prev_vy > LAND_SHAKE_VY and not reduced_motion and (not impact or impact.kind == &""):
 				_land_offset = 2.5
 		if was_grounded and not env.grounded and env.vy < 0.0:
 			_play_sfx("Jump")

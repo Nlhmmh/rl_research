@@ -184,6 +184,18 @@ func observe() -> Array:
 	]
 
 
+# Separate story sensor for diagnostics. Never supplied to classic policies.
+func observe_enemies_v1() -> Array:
+	assert(level == STORY)
+	var rows := []
+	for enemy in hazards.enemies:
+		var box := enemy.bounds
+		rows.append([enemy.flying, enemy.at.x - x, enemy.at.y - y, enemy.direction,
+			enemy.velocity.x, enemy.velocity.y, enemy.state, enemy.remaining,
+			box.position.x - x, box.position.y - y, box.size.x, box.size.y])
+	return rows
+
+
 static func key(v: Array) -> String:
 	var d: float = v[1] * GAP_SCALE
 	var bucket := "near:%d" % floori(d / 10) if absf(d) <= 120 else "far:%d" % floori(d / 50)
