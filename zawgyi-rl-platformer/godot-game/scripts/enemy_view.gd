@@ -23,8 +23,6 @@ static var threat: ShaderMaterial
 @onready var sprite: Actor = $Actor
 var phase := 0.0
 var sparkle := false
-var recovery := -1
-var target := 0.0
 
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
@@ -34,7 +32,7 @@ func _ready() -> void:
 		threat.shader = preload("res://scripts/threat.gdshader")
 	sprite.material = threat
 
-func sync(enemy: Patrol, left: float, right: float, reduced: bool, hero_x: float) -> void:
+func sync(enemy: Patrol, left: float, right: float, reduced: bool) -> void:
 	visible = left <= enemy.at.x and enemy.at.x <= right
 	if not visible:
 		return
@@ -42,42 +40,41 @@ func sync(enemy: Patrol, left: float, right: float, reduced: bool, hero_x: float
 	sprite.flip_h = enemy.direction < 0
 	var pose := &"idle"
 	var age := enemy.tick
-	if enemy.state == Patrol.State.ALERT:
+	var moving := enemy.state == Patrol.State.INVESTIGATE or enemy.state == Patrol.State.RETURN
+	if enemy.state == Patrol.State.DETECT or (not enemy.flying and enemy.raise_age > 0):
 		pose = &"alert"
-		age = enemy.warning - enemy.remaining
-		if age == 0 or recovery != enemy.tick + enemy.remaining:
-			target = signf(hero_x - enemy.at.x)
-		recovery = enemy.tick + enemy.remaining
-	elif enemy.state == Patrol.State.PATROL:
+		age = enemy.raise_age
+	elif moving or enemy.state == Patrol.State.PATROL:
 		pose = &"fly" if enemy.flying else &"slither"
-	else:
-		recovery = -1
-	sprite.animation = pose
+	if sprite.animation != pose:
+		sprite.animation = pose
 	var frames := sprite.sprite_frames
 	var index := floori(age * frames.get_animation_speed(pose) / 60.0)
 	var count := frames.get_frame_count(pose)
 	sprite.frame = index % count if frames.get_animation_loop(pose) else mini(index, count - 1)
+	# Brief crest lift using the adjacent raised frame, keeping the feet planted.
+	var gesture := not reduced and enemy.state == Patrol.State.THREATEN and enemy.warning_left > Patrol.WARNING_PERIOD - 9
+	if gesture and not enemy.flying:
+		sprite.frame = count - 2
 	if not sprite.material:
 		return
 	var alert := smoothstep(0, 7, age) if pose == &"alert" else 0.0
-	if recovery >= 0 and enemy.tick >= recovery:
-		alert = 1.0 - smoothstep(0, 12, enemy.tick - recovery)
 	var pulse := 0.0
 	var pace := enemy.velocity.x / enemy.speed if pose != &"alert" else 0.0
 	phase = enemy.tick * 0.052
-	if not reduced and pose == &"alert":
+	if not reduced and enemy.state == Patrol.State.DETECT:
 		pulse = alert * (1 - smoothstep(8, 23, age))
 	var wave := 0.0 if reduced else sin(phase) * (1 - alert) + sin(phase * 3) * alert
 	var heat := 0.22 + absf(pace) * 0.15 * (1 - alert) + alert * 0.62 + wave * 0.12
 	var eyes: Vector4
 	if enemy.flying:
 		eyes = MASK[pose][sprite.frame]
-		sprite.rotation = 0.0 if reduced else lerpf(0.065 * pace, target * 0.12, alert)
+		sprite.rotation = 0.0 if reduced else lerpf(0.1 * pace, enemy.direction * 0.08, alert)
+		if gesture:
+			sprite.rotation += enemy.direction * 0.04 * sin(PI * (Patrol.WARNING_PERIOD - enemy.warning_left) / 9.0)
 	else:
 		var eye: Vector2 = CREST[pose][sprite.frame]
 		eyes = Vector4(eye.x, eye.y, eye.x, eye.y)
-		# Shear about the planted feet. Pull back before the raised-head frame.
-		sprite.skew = 0.0 if reduced else pace * wave * 0.024 - target * pulse * 0.067
 	var clip: Array = Actor.SETS[sprite.kind][pose]
 	sprite.set_instance_shader_parameter("eyes", eyes)
 	sprite.set_instance_shader_parameter("energy", Vector4(heat, pulse, clip[5] * 0.5 / sprite.height, float(not enemy.flying)))

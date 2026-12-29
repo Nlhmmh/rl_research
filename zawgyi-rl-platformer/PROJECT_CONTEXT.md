@@ -317,10 +317,19 @@ and pitched landing transients for physical hits before the Fall cue.
 ### Chapter I patrols and guardian
 
 `scripts/forest_patrol.gd` sets centre bounds, flight heights, detection,
-collision sizes, 48 idle ticks and turn easing. Spirits move at up to 72 px/s,
-bob ±6 px and warn for 42 ticks. Nagas move at up to 54 px/s and warn for
-57 ticks. Leaving the detection margin rearms the warning. Contact uses
-the existing swept player bounds and hazard retry path.
+collision sizes, 48 initial idle ticks and turn easing. Detection interrupts
+idle or patrol. Both use a 120 px vertical range from player centre to the
+route baseline, an 18 px exit margin on both axes and a 5 px facing dead zone.
+Warning cues repeat every 150 ticks at 60 Hz. Contact still uses swept bounds
+and the hazard retry path. Respawn resets all patrols.
+
+- Nagas patrol at 54 px/s and stop within 144 px horizontally. They raise
+  for 45 ticks, track in place, hold for 60 ticks after exit and lower for 30.
+- Spirits patrol at 72 px/s and bob ±6 px. Within 186 px horizontally on
+  their platform they warn for 30 ticks, approach at 43.2 px/s and stop
+  80 px away or at their limit. Travel stays within 64 px of the interrupted
+  patrol point and within the centre bounds below. After 90 ticks away they
+  return to that point. Re-entry interrupts recovery or return.
 
 | Trial | Spirit centre x | Naga centre x |
 | --- | --- | --- |
@@ -337,8 +346,10 @@ at 43 because its slithering silhouette already spans about 55 px across
 a 34 px collision body. Only the open-mouth alert frame shows clear fangs.
 
 `scripts/enemy_view.gd` maps eyes per frame in half-resolution sheet
-coordinates and controls lean, recoil before the crest rises, embers and
-alert recovery. Tune rim width and fire colours in `scripts/threat.gdshader`.
+coordinates. The Naga holds the last alert frame, briefly uses the
+previous frame for a crest lift and reverses the clip to lower. The Spirit
+leans in flight and uses idle frames with a slight warning tilt while watching.
+Dedicated threat idles, hiss and recovery animations are missing. Tune rim width and fire colours in `scripts/threat.gdshader`.
 Only enemy sprites share this material. The contact controller drives a
 separate short energy increase during its existing recoil sequence.
 
@@ -346,15 +357,23 @@ On reaching x 8050 grounded, human play freezes simulation for
 `scenes/stone_guardian.tscn` at (8270, 405). The first awakening frame
 is dormant. The eight-frame awakening uses the existing stone hum.
 Dedicated grinding, hiss and Spirit warning clips are unavailable.
+The Naga stays silent. Spirits share one voice playing the first 0.32 s
+of the magic sparkle clip at reduced pitch.
 `scripts/stone_guardian.gd` controls framing, shake, debris and dialogue
 through the shared conversation controls. Completion and skipping leave
 the guardian idle until a full restart. Headless play omits the scene.
 
 `Sim.observe_enemies_v1()` is a story-only diagnostic sensor. Each row in
 ROUTES order contains flying flag, relative x/y, facing sign, velocity x/y
-(px/s), state (0 idle, 1 patrol, 2 alert), ticks remaining, relative collision
+(px/s), state (0 idle, 1 patrol, 2 alert including recovery and return), ticks remaining, relative collision
 top-left x/y and width/height. Positions are in pixels relative to player
 feet. This sensor alone does not describe terrain or other hazards.
+
+`Sim.observe_enemies_v2()` keeps the same order with detailed state IDs
+(0 idle, 1 patrol, 2 detect, 3 investigate, 4 threaten, 5 recover, 6 return).
+It appends the interrupted patrol x relative to player feet, patrol heading,
+bob phase in ticks modulo 150, warning cooldown and alert progress in ticks.
+Neither diagnostic feeds classic policies.
 
 ### Classic research contract
 

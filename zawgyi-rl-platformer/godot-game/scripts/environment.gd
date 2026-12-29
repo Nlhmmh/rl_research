@@ -191,8 +191,18 @@ func observe_enemies_v1() -> Array:
 	for enemy in hazards.enemies:
 		var box := enemy.bounds
 		rows.append([enemy.flying, enemy.at.x - x, enemy.at.y - y, enemy.direction,
-			enemy.velocity.x, enemy.velocity.y, enemy.state, enemy.remaining,
+			enemy.velocity.x, enemy.velocity.y, mini(enemy.state, 2), enemy.remaining,
 			box.position.x - x, box.position.y - y, box.size.x, box.size.y])
+	return rows
+
+
+func observe_enemies_v2() -> Array:
+	var rows := observe_enemies_v1()
+	for i in rows.size():
+		var enemy := hazards.enemies[i]
+		rows[i][6] = enemy.state
+		rows[i].append_array([enemy.home - x, enemy.heading, enemy.tick % 150,
+			enemy.warning_left, enemy.raise_age])
 	return rows
 
 

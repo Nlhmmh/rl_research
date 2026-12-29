@@ -507,6 +507,7 @@ func _reset_fall_death_visual() -> void:
 	if camera:
 		camera.offset = Vector2.ZERO
 	_fall_death_backup = {}
+	hero.flip_h = false
 	hero.visible = true
 	hero.rotation = 0.0
 	hero.modulate.a = 1.0
@@ -642,12 +643,13 @@ func render(env: Sim) -> void:
 	view = camera_visible_size()
 	if traps:
 		traps.sync(env.steps, camera.get_screen_center_position().x,
-			view.x, reduced_motion, _effects_db, _can_play() and not env.is_terminal(), env.x)
+			view.x, reduced_motion, _effects_db, _can_play() and not env.is_terminal())
 	if checkpoints:
 		ambience.position.x = clampf(camera.position.x - Sim.WIDTH / 2, 0, layout.world_width - Sim.WIDTH)
 	if not _fall_death_active:
 		hero.position = Vector2(env.x, minf(env.y, Sim.HEIGHT - 12))
-		hero.flip_h = env.vx < 0
+		if env.vx != 0.0:
+			hero.flip_h = env.vx < 0
 	stone.visible = env.reason != "Goal"
 	stone_fx.visible = env.reason != "Goal"
 	if env.steps == 0:
@@ -701,7 +703,7 @@ func render(env: Sim) -> void:
 		hero.play(pose)
 	# --- transition-driven character effects (actual state edges only) ---
 	if step_edge and not terminal and not _intro_active:
-		var facing := -1.0 if env.vx < 0 else 1.0
+		var facing := -1.0 if hero.flip_h else 1.0
 		var budget := 1.0 / float(maxi(playback_speed, 1))
 		var now_running: bool = env.grounded and env.vx != 0.0
 		if now_running and not _was_running:

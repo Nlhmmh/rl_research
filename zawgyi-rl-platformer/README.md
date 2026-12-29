@@ -77,7 +77,8 @@ export GODOT=godot  # When Godot 4.8 is on PATH
   to the last active shrine or entrance and reset the hazards. Checkpoints last only for this run.
   See [Chapter I layouts](PROJECT_CONTEXT.md#chapter-i-layouts) for positions
   and policy compatibility.
-- **Forest enemies** pause to warn you. Jump over low Spirits and Nagas.
+- **Forest enemies** turn to face you. Nagas hold their ground and
+  Spirits approach within their patrol area. Jump over low Spirits and Nagas.
   Walk under high Spirits and time your next jump clear of their patrols.
   Touching an enemy returns you to your shrine and resets patrols.
 - **Ancient Stone Guardian** awakens after the third shrine. Use Tay Yi’s

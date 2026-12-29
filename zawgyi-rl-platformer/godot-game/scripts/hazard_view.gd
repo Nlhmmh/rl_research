@@ -25,12 +25,14 @@ signal rock_landed
 signal slab_event(collapsing: bool)
 
 var state: H
+var warning := AudioStreamPlayer.new()
 var voice := AudioStreamPlayer.new()
 var vine_material := ShaderMaterial.new()
 var reduced := false
 var left := 0.0
 var right := 0.0
 var previous_step := -1
+var last_enemy_tick := -1
 var contact_time := 0.0
 var contact_rock := H.Trap.new()
 
@@ -44,6 +46,9 @@ func _init(model: H) -> void:
 	z_index = 3
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(voice)
+	add_child(warning)
+	warning.stream = preload("res://assets/audio/effects/zawgyi_victory_magic_sparkle.mp3")
+	warning.pitch_scale = 0.8
 	vine_material.shader = SWAY
 	for i in state.thorns.size():
 		var bush := state.thorns[i]
@@ -77,13 +82,23 @@ func _init(model: H) -> void:
 		add_child(sprite)
 
 
-func sync(step: int, centre: float, width: float, still: bool, db: float, audible: bool, hero_x: float) -> void:
+func sync(step: int, centre: float, width: float, still: bool, db: float, audible: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	left = centre - width / 2 - H.SPAN
 	right = centre + width / 2 + H.SPAN
+	var tick := state.enemies[0].tick
+	if warning.playing and (not audible or tick < last_enemy_tick or warning.get_playback_position() >= 0.32):
+		warning.stop()
 	for i in enemies.size():
-		enemies[i].sync(state.enemies[i], left, right, still, hero_x)
+		enemies[i].sync(state.enemies[i], left, right, still)
+		var enemy := state.enemies[i]
+		var age := H.Patrol.WARNING_PERIOD - enemy.warning_left
+		if enemy.flying and age < 6 and tick - age > last_enemy_tick and enemies[i].visible:
+			if audible and not warning.playing:
+				warning.volume_db = db - 12
+				warning.play()
+	last_enemy_tick = tick
 	if reduced != still:
 		reduced = still
 		vine_material.set_shader_parameter("sway", 0.0 if still else 1.0)

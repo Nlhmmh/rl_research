@@ -34,6 +34,12 @@ func run() -> void:
 	check_guardian(game, true)
 	game.restart()
 	assert(game.forest.checkpoints.reached == 0)
+	for action in [1, 0, 3]:
+		game.env.step(action)
+		game.forest.render(game.env)
+		assert(game.forest.hero.flip_h)
+	game.restart()
+	assert(not game.forest.hero.flip_h)
 	Input.action_press("move_right")
 	game._physics_process(0)
 	assert(game.env.x == 83)
@@ -265,18 +271,41 @@ func check_hazards() -> void:
 	assert(Sim.new().hazards == null)
 	var env := Sim.new(Sim.STORY)
 	var initial := env.observe_enemies_v1()
+	var snapshot := env.observe_enemies_v2()
+	assert(snapshot.size() == 8 and snapshot[0].size() == 17)
 	assert(initial.size() == 8)
 	for enemy in env.hazards.enemies:
 		for tick in 260:
 			enemy.advance(Vector2.ZERO, Sim.DT)
 			assert(enemy.at.x >= enemy.left and enemy.at.x <= enemy.right)
 		enemy.advance(enemy.at, Sim.DT)
-		assert(enemy.state == H.Patrol.State.ALERT)
-		for tick in enemy.warning + 1:
+		assert(enemy.state == H.Patrol.State.DETECT)
+		for tick in enemy.detect_ticks + 1:
 			enemy.advance(enemy.at, Sim.DT)
+		assert(enemy.state == H.Patrol.State.THREATEN)
+		for tick in enemy.warning_left:
+			enemy.advance(enemy.at, Sim.DT)
+		assert(enemy.warning_left == H.Patrol.WARNING_PERIOD)
+		var origin := enemy.at.x
+		var side := 1 if enemy.right - origin > origin - enemy.left else -1
+		enemy.advance(enemy.at + Vector2(side * 100, 0), Sim.DT)
+		if enemy.flying:
+			assert(enemy.state == H.Patrol.State.INVESTIGATE and enemy.at.x != origin)
+		else:
+			assert(enemy.at.x == origin and enemy.direction == side)
+			enemy.advance(enemy.at + Vector2(-side * 150, -80), Sim.DT)
+			assert(enemy.direction == -side and enemy.state == H.Patrol.State.THREATEN)
+		enemy.advance(Vector2.ZERO, Sim.DT)
+		assert(enemy.state == H.Patrol.State.RECOVER)
+		enemy.advance(enemy.at, Sim.DT)
+		assert(enemy.state == H.Patrol.State.THREATEN)
+		enemy.advance(Vector2.ZERO, Sim.DT)
+		for tick in enemy.remaining + 2:
+			enemy.advance(Vector2.ZERO, Sim.DT)
 		assert(enemy.state == H.Patrol.State.PATROL)
 	env.reset()
 	assert(initial == env.observe_enemies_v1())
+	assert(snapshot == env.observe_enemies_v2())
 	var slab := env.hazards.fragile[7]
 	var rock := env.hazards.rocks[0]
 	var death_step := 0
