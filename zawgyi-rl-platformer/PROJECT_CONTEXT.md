@@ -183,8 +183,10 @@ flowchart TD
     H -->|"Watch AI"| J["play(true) — spectator dock"]
     I --> K{'"want_intro = start ∧ ¬reduced ∧ ¬headless"'}
     K -->|"Yes"| L["Chapter intro §11.6<br/>no sim steps; hero walk-in"]
-    K -->|"No"| M["Running episode"]
-    L --> M
+    K -->|"No"| T{"Human chapter load with display?"}
+    L --> T
+    T -->|"Yes"| U["Tay Yi conversation"] --> M["Running episode"]
+    T -->|"No"| M
 ```
 
 `loading.gd` (260 lines, `CanvasLayer`): reads `user://settings.cfg`
@@ -591,6 +593,33 @@ and skip save `opening_seen` and enter human play. The menu currently ignores
 this flag so the story plays every time. Restart, Watch AI and
 headless runs bypass the story. The existing chapter intro has its own
 eligibility rules below.
+
+#### Tay Yi on the first platform
+
+Every human Chapter I load includes the meeting, including restarts and
+retries. The HUD stays hidden and simulation stays stopped through the
+encounter. Skipping the opening or title still leads to the meeting.
+Skip Conversation applies only to the current run. Watch AI and
+headless training bypass the encounter. Reduced motion goes directly to
+the perched bird with instant lines and no camera movement.
+
+- `scripts/tay_encounter.gd` coordinates the curved approach, landing at
+  (174, 420), dialogue and departure toward the first gap. It restores the
+  camera offset and hero pose on teardown. The forest owns the temporary
+  `scenes/songbird.tscn` sprite, which has no physics nodes.
+- `scripts/songbird.gd` slices transparent RGBA strips in
+  `assets/characters/songbird/sprites/`. Fly uses eight 352 px squares at
+  12 fps. Land, idle, talk and takeoff each use six 416 px squares at
+  10, 4, 8 and 12 fps respectively. Land and takeoff play once.
+- `scripts/awakening.gd` supplies entries with speaker `id`, translation keys
+  `name` and `text`, and a `portrait` texture. Optional fields are `animation`,
+  `sound` (AudioStream) and `event` (StringName). Add Burmese translations in
+  `scripts/locales.gd`. The default bird portrait is the in-game copy of
+  `raw_assets/creatures/songbird-base.png`.
+- `scripts/dialogue.gd` handles safe-area layout, text shaping, grapheme
+  boundaries, input and signals for start, speaker changes, line start and
+  completion, cinematic events, completion and skip. The host retains the
+  gameplay input lock until the departure or skip fade ends.
 
 #### Chapter intro (`chapter_intro.gd`, 447 lines)
 

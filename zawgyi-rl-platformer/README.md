@@ -60,6 +60,12 @@ export GODOT=godot  # When Godot 4.8 is on PATH
   Watching or skipping saves progress. **Main menu → Settings → Replay Story**
   plays it again and starts a human game. Reduced motion keeps the narration
   over still illustrations and skips the chapter walk-in.
+- **Tay Yi** meets Zawgyi on the first platform after the Chapter I walk-in.
+  Tap, click or press Space, Enter or Right to reveal a line, then again to
+  advance. **Skip Conversation** or Escape ends the encounter. The meeting plays
+  on every human Chapter I load, including restarts and retries.
+  Reduced motion keeps the conversation
+  with still positioning and instant text.
 - **Play Game** uses A/D or arrows to move and W, Up or Space to jump.
   Hold a direction while jumping. Touch controls appear on touch devices and Web.
   P or Escape pauses and resumes. R restarts.

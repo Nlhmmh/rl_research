@@ -12,6 +12,9 @@ const FONT = Fantasy.FONT
 const LEVEL_CONTENT_OFFSET := Vector2(20, 20) - Fantasy.SAFE_MARGIN
 const ChapterIntro = preload("res://scripts/chapter_intro.gd")
 var story: Control
+var encounter: Node
+var encounter_pending := false
+var dialogue_touches := {}
 var settings_path := "user://settings.cfg"
 var settings := ConfigFile.new()
 var controls := preload("res://scripts/controls.gd").new()
@@ -121,6 +124,8 @@ func _audio() -> void:
 	$Music.volume_db = _music_db()
 	if story:
 		story.process_mode = PROCESS_MODE_DISABLED if suspended else PROCESS_MODE_INHERIT
+	if encounter:
+		encounter.dialogue.process_mode = PROCESS_MODE_DISABLED if suspended else PROCESS_MODE_INHERIT
 	if not intro_done or (story and _music_dipped):
 		$Music.volume_db = _music_db() - 7.0
 	if not forest and is_instance_valid(music):
@@ -621,10 +626,12 @@ func _reset_episode(start: bool) -> void:
 	controls.clear()
 	_reset_pads()
 	env.reset()
-	var want_intro := start and not screen.reduced and DisplayServer.get_name() != "headless"
+	var chapter_start := start and DisplayServer.get_name() != "headless"
+	var want_intro := chapter_start and not screen.reduced
+	encounter_pending = chapter_start and not watching
 	if not watching:
 		notice.text = "Journey begins" if controls.regions or DisplayServer.is_touchscreen_available() else "Move with A/D or arrows. Jump with Space, W or Up."
-		notice_deferred = want_intro and forest != null
+		notice_deferred = (want_intro or encounter_pending) and forest != null
 		if notice_deferred:
 			if notice.has_meta("hint"):
 				notice.get_meta("hint").kill()
@@ -647,6 +654,12 @@ func _reset_episode(start: bool) -> void:
 	_audio()
 	if want_intro and forest:
 		_begin_intro()
+	elif encounter_pending:
+		intro_done = false
+		hud.hide()
+		forest.set_intro_active(true)
+		_dip_music()
+		_after_walk()
 
 
 func pause() -> void:
@@ -881,6 +894,19 @@ func _input(event: InputEvent) -> void:
 		story.handle(event)
 		get_viewport().set_input_as_handled()
 		return
+	# Ignore drags from fingers still down when the cinematic ends.
+	if event is InputEventScreenTouch:
+		if event.pressed and (encounter or encounter_pending):
+			dialogue_touches[event.index] = true
+		else:
+			dialogue_touches.erase(event.index)
+	elif event is InputEventScreenDrag and dialogue_touches.has(event.index):
+		get_viewport().set_input_as_handled()
+		return
+	if encounter:
+		encounter.handle(event)
+		get_viewport().set_input_as_handled()
+		return
 	if _input_hold and _swallow_held_input(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -993,6 +1019,9 @@ func _back() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and encounter:
+		encounter.skip()
+		return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and story:
 		story.finish()
 		return
@@ -1000,6 +1029,7 @@ func _notification(what: int) -> void:
 		_back()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
 		suspended = true
+		dialogue_touches.clear()
 		_input_hold = false
 		_hold_index = -1
 		_hold_key = -1
@@ -1163,7 +1193,7 @@ func _begin_intro() -> void:
 	node.reduced_motion = screen.reduced
 	intro = node
 	node.entrance.connect(forest.walk_in)
-	node.finished.connect(_finish_intro)
+	node.finished.connect(_after_walk)
 	screen.pin(screen, node, Control.PRESET_FULL_RECT)
 	hud.visible = false
 	node.play()
@@ -1173,6 +1203,28 @@ func _begin_intro() -> void:
 	chime_tween = node.create_tween()
 	chime_tween.tween_interval(0.45)
 	chime_tween.tween_callback(_play_chime)
+
+func _after_walk() -> void:
+	if not encounter_pending or watching:
+		_finish_intro()
+		return
+	encounter_pending = false
+	forest.walk_in(1.0)
+	encounter = load("res://scripts/tay_encounter.gd").new()
+	forest.add_child(encounter)
+	encounter.finished.connect(_conversation_finished, CONNECT_ONE_SHOT)
+	encounter.start(forest, screen, settings.get_value("game", "effects", 1.0))
+	_play_chime()
+
+func _conversation_finished() -> void:
+	encounter.cancel()
+	encounter = null
+	controls.clear()
+	_reset_pads()
+	_hold_index = -1
+	_hold_key = -1
+	_input_hold = not _inputs_released()
+	_finish_intro()
 
 func _finish_intro() -> void:
 	if intro_done:
@@ -1208,6 +1260,9 @@ func _skip_intro() -> void:
 		intro.skip()
 
 func _cancel_intro() -> void:
+	if encounter:
+		encounter.cancel()
+		encounter = null
 	# Instant teardown for resets, restarts and leaving the level.
 	if chime_tween and chime_tween.is_valid():
 		chime_tween.kill()

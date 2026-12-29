@@ -3,6 +3,16 @@ extends RefCounted
 static var installed := false
 
 const MY := {
+	"Tay Yi": "တေးရီ",
+	"Zawgyi": "ဇော်ဂျီ",
+	"Continue": "ဆက်ရန်",
+	"Skip Conversation": "စကားဝိုင်းကို ကျော်ရန်",
+	"A traveller? It has been many years since someone followed this forgotten path.": "ခရီးသည်တစ်ယောက်ပါလား။ လူတွေ မေ့လျော့နေတဲ့ ဒီလမ်းလေးပေါ် ဘယ်သူမှ မလျှောက်လာတာ နှစ်ပေါင်းများစွာ ကြာပြီကွဲ့။",
+	"You can speak? Who are you?": "မင်းက စကားပြောတတ်တာလား။ မင်း ဘယ်သူလဲ။",
+	"I am Tay Yi, a guardian of this ancient forest. What brings you here?": "ငါက ဒီရှေးဟောင်းတောကြီးကို စောင့်ရှောက်သူ တေးရီပါ။ မင်း ဒီကို ဘာကိစ္စနဲ့ ရောက်လာတာလဲ။",
+	"I seek the legendary Philosopher's Stone.": "ဒဏ္ဍာရီထဲက ဓာတ်လုံးကို ကျွန်တော် လိုက်ရှာနေတာပါ။",
+	"Then your journey begins here. But the forest reveals its secrets only to those with courage and wisdom.": "ဒါဆို မင်းရဲ့ခရီးက ဒီမှာ စပြီပေါ့။ ဒါပေမဲ့ သတ္တိနဲ့ ဉာဏ်ပညာ နှစ်မျိုးလုံး ရှိသူကိုပဲ ဒီတောကြီးက သူ့လျှို့ဝှက်ချက်တွေ ပြောပြတာကွဲ့။",
+	"Follow me, young alchemist.": "ငါ့နောက် လိုက်ခဲ့ပါ၊ ဇော်ဂျီလေးရေ။",
 	"Training history": "လေ့ကျင့်မှုမှတ်တမ်း",
 	"AI Inspector": "AI အသေးစိတ်",
 	"Overview": "အနှစ်ချုပ်",
