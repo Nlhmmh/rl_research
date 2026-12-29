@@ -12,6 +12,11 @@ const FONT = Fantasy.FONT
 const LEVEL_CONTENT_OFFSET := Vector2(20, 20) - Fantasy.SAFE_MARGIN
 const ChapterIntro = preload("res://scripts/chapter_intro.gd")
 var story: Control
+const Tay = preload("res://scripts/tay_encounter.gd")
+const TrialBanner = preload("res://scripts/trial_banner.gd")
+var visits_finished := 0
+var trials_enabled := false
+var banner_active: TrialBanner
 var encounter: Node
 var encounter_pending := false
 var dialogue_touches := {}
@@ -629,7 +634,9 @@ func _reset_episode(start: bool) -> void:
 	env.reset()
 	var chapter_start := start and DisplayServer.get_name() != "headless"
 	var want_intro := chapter_start and not screen.reduced
-	encounter_pending = chapter_start and not watching
+	trials_enabled = chapter_start and not watching
+	visits_finished = 0
+	encounter_pending = trials_enabled
 	if not watching:
 		notice.text = "Journey begins" if controls.regions or DisplayServer.is_touchscreen_available() else "Move with A/D or arrows. Jump with Space, W or Up."
 		notice_deferred = (want_intro or encounter_pending) and forest != null
@@ -892,9 +899,9 @@ func _physics_process(_delta: float) -> void:
 		if not watching and forest.checkpoints.advance(env):
 			if forest.impact and not env.is_terminal():
 				forest.impact.pulse(18, true, true)
-			notice.text = tr("Checkpoint Activated")
-			_start_notice_hint()
-			_play_chime()
+			if trials_enabled:
+				_show_trial(forest.checkpoints.reached - 1, true)
+				_play_chime()
 		if env.is_terminal():
 			running = false
 			tab = ""
@@ -905,8 +912,12 @@ func _physics_process(_delta: float) -> void:
 			_audio()
 			break
 	forest.render(env)
-	if running and not watching and env.grounded and forest.guardian and forest.guardian.ready_for(env.x):
-		_begin_guardian()
+	if running and not watching and env.grounded and forest.guardian:
+		if trials_enabled and visits_finished < Tay.VISITS.size():
+			if _visit_due():
+				_begin_tay()
+		elif forest.guardian.ready_for(env.x):
+			_begin_guardian()
 	if not running or env.steps - last_refresh >= 12 or last_refresh == 0:
 		_refresh()
 
@@ -1239,13 +1250,39 @@ func _after_walk() -> void:
 		return
 	encounter_pending = false
 	forest.walk_in(1.0)
-	encounter = load("res://scripts/tay_encounter.gd").new()
-	forest.add_child(encounter)
-	encounter.finished.connect(_conversation_finished, CONNECT_ONE_SHOT)
-	encounter.start(forest, screen, settings.get_value("game", "effects", 1.0))
+	_begin_tay()
 	_play_chime()
 
+func _show_trial(stage: int, completed: bool) -> void:
+	if is_instance_valid(banner_active):
+		banner_active.queue_free()
+	banner_active = TrialBanner.new()
+	banner_active.present(screen, stage, completed)
+
+func _visit_due() -> bool:
+	var trigger: float = Tay.VISITS[visits_finished].trigger
+	if visits_finished == 1:
+		return env.x >= trigger
+	var checkpoint := visits_finished - 2
+	if checkpoint < 0 or forest.checkpoints.reached <= checkpoint:
+		return false
+	var shrine: Node2D = forest.checkpoints.shrines[checkpoint]
+	return env.x >= shrine.position.x + trigger
+
+func _begin_tay() -> void:
+	controls.clear()
+	_reset_pads()
+	hud.hide()
+	forest.set_camera_frozen(true)
+	encounter = Tay.new()
+	forest.add_child(encounter)
+	encounter.finished.connect(_conversation_finished, CONNECT_ONE_SHOT)
+	var remaining := banner_active.remaining() if is_instance_valid(banner_active) else 0.0
+	encounter.start(forest, screen, settings.get_value("game", "effects", 1.0), visits_finished, remaining)
+
 func _begin_guardian() -> void:
+	if is_instance_valid(banner_active):
+		banner_active.queue_free()
 	controls.clear()
 	_reset_pads()
 	hud.hide()
@@ -1254,6 +1291,12 @@ func _begin_guardian() -> void:
 	encounter.start(forest, screen, settings.get_value("game", "effects", 1.0))
 
 func _conversation_finished() -> void:
+	if encounter is Tay:
+		forest.set_camera_frozen(false)
+		if visits_finished in [1, 2, 3]:
+			_show_trial(visits_finished - 1, false)
+			forest.get_node("EpisodeStart").play()
+		visits_finished += 1
 	encounter.cancel()
 	encounter = null
 	controls.clear()
@@ -1300,6 +1343,8 @@ func _skip_intro() -> void:
 		intro.skip()
 
 func _cancel_intro() -> void:
+	if is_instance_valid(banner_active):
+		banner_active.queue_free()
 	if encounter:
 		encounter.cancel()
 		encounter = null

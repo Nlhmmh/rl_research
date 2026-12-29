@@ -283,6 +283,8 @@ func _build_wildlife() -> void:
 	for i in 2:
 		var b := Node2D.new()
 		b.name = "Butterfly%d" % i
+		# The ambience layer follows the camera. Keep flower patches in world space.
+		b.top_level = true
 		b.z_index = 7
 		b.set_meta("kind", "butterfly")
 		b.set_meta("phase", _rng.randf_range(0, TAU))

@@ -30,6 +30,7 @@ func run() -> void:
 	await process_frame
 	check_background(game.forest)
 	check_story(game)
+	check_trials(game)
 	check_guardian(game, false)
 	check_guardian(game, true)
 	game.restart()
@@ -215,6 +216,11 @@ func check_background(forest: Node2D) -> void:
 	var near: Node2D = forest.get_node("MidgroundBackground/ForestNear")
 	assert(far.has_node("FlockLayer/Flock0"))
 	assert(near.has_node("WaterfallLayer/Waterfall0"))
+	var butterfly := forest.get_node("Ambience/Butterfly1") as Node2D
+	var home := butterfly.global_position
+	forest.ambience.position.x += 600
+	assert(butterfly.global_position == home)
+	forest.ambience.position.x -= 600
 	var initial := camera.zoom
 	controller.call("_apply")
 	var peaks := far.get_global_transform_with_canvas().get_scale()
@@ -233,6 +239,55 @@ const Sim = preload("res://scripts/environment.gd")
 const H = Sim.Hazards
 
 
+func check_trials(game: Node) -> void:
+	game.restart()
+	assert(not game.trials_enabled and game.visits_finished == 0)
+	# Explicitly opt into presentation in this headless fixture only.
+	game.forest.build_guardian()
+	game.trials_enabled = true
+	game._begin_tay()
+	for stage in 5:
+		if stage == 1:
+			game.env.x = 1356
+			game._physics_process(0)
+			assert(game.encounter == null)
+			game.env.x = 1359
+			game._physics_process(0)
+		elif stage > 1:
+			var shrine: Node2D = game.forest.checkpoints.shrines[stage - 2]
+			game.env.x = shrine.position.x - 20
+			game.env.y = shrine.position.y
+			game._physics_process(0)
+			assert(game.encounter == null and game.forest.checkpoints.reached == stage - 1)
+			assert(game.banner_active.get_child(0).text == game.tr(game.TrialBanner.TRIALS[stage - 2][2]))
+			game.env.x = shrine.position.x + [0, 0, 26, 12, 24][stage]
+			game._physics_process(0)
+		var visit: Node = game.encounter
+		assert(is_instance_of(visit, game.Tay) and visit.stage == stage)
+		var tick: int = game.env.steps
+		game._physics_process(0)
+		assert(game.env.steps == tick)
+		visit.sequence.custom_step(4)
+		assert(visit.bird.animation == &"talk" and visit.dialogue.lines.size() == [6, 2, 2, 3, 3][stage])
+		for entry: Dictionary in visit.dialogue.lines:
+			assert(game.tr(entry.text) != entry.text)
+		if stage == 1:
+			visit.dialogue.close(false)
+		else:
+			visit.skip()
+		visit.dialogue.transition.custom_step(1)
+		visit.sequence.custom_step(2)
+		assert(game.encounter == null and game.hud.visible and not game.forest.camera._frozen)
+		if stage in [1, 2, 3]:
+			assert(game.banner_active.get_child(0).text == game.tr(game.TrialBanner.TRIALS[stage - 1][0]))
+			game.env.reason = "Fall"
+			game._respawn()
+			game._physics_process(0)
+			assert(game.visits_finished == stage + 1 and not game.encounter)
+	game._physics_process(0)
+	assert(game.encounter == game.forest.guardian)
+
+
 func check_guardian(game: Node, skip: bool) -> void:
 	game.restart()
 	assert(game.forest.guardian == null)
@@ -249,6 +304,7 @@ func check_guardian(game: Node, skip: bool) -> void:
 		guardian.skip()
 	else:
 		guardian.sequence.custom_step(3)
+		assert(not guardian.dialogue.panel.get_global_rect().intersects(guardian.dialogue.skip.get_global_rect()))
 		assert(guardian.dialogue.lines.size() == 6 and guardian.actor.animation == &"talk")
 		var key := InputEventKey.new()
 		key.pressed = true

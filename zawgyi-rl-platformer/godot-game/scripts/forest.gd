@@ -285,10 +285,12 @@ func _set_loop_volumes(hero_x: float) -> void:
 	var falls_near := 0.0
 	for fall_x in FALLS_X:
 		falls_near = maxf(falls_near, clampf(1.0 - absf(hero_x - fall_x) / FALLS_RANGE, 0.0, 1.0))
-	_sfx("WaterfallLoop").volume_db = lerpf(-30.0, -10.0, falls_near) + _effects_db
 	if checkpoints:
 		falls_near = maxf(falls_near, clampf(1.0 - absf(hero_x - 4650) / 940, 0, 1))
+	_sfx("WaterfallLoop").volume_db = lerpf(-30.0, -10.0, falls_near) + _effects_db
 	var stone_near := clampf(1.0 - absf(hero_x - layout.goal) / STONE_HUM_RANGE, 0.0, 1.0)
+	if checkpoints:
+		stone_near = maxf(stone_near, 0.45 * smoothstep(5705, 7848, hero_x))
 	_sfx("StoneHumLoop").volume_db = lerpf(-30.0, -12.0, stone_near) + _effects_db
 
 func set_effects_volume(db: float) -> void:

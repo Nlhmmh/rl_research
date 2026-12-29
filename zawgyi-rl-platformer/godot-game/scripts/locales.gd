@@ -3,6 +3,26 @@ extends RefCounted
 static var installed := false
 
 const MY := {
+	"TRIAL I — COURAGE": "စမ်းသပ်မှု ၁ — သတ္တိ",
+	"Beyond the Fear": "အကြောက်တရားကို ကျော်လွန်၍",
+	"Trial of Courage Completed": "သတ္တိစမ်းသပ်မှုကို ကျော်ဖြတ်နိုင်ပြီ",
+	"TRIAL II — TRUST": "စမ်းသပ်မှု ၂ — ယုံကြည်မှု",
+	"The Uncertain Path": "မရေရာသော လမ်းခရီး",
+	"Trial of Trust Completed": "ယုံကြည်မှုစမ်းသပ်ချက်ကို ကျော်ဖြတ်နိုင်ပြီ",
+	"TRIAL III — DETERMINATION": "စမ်းသပ်မှု ၃ — ဇွဲလုံ့လ",
+	"The Will to Rise": "ပြန်ထမည့် စိတ်ဓာတ်",
+	"Trial of Determination Completed": "ဇွဲလုံ့လစမ်းသပ်မှုကို ကျော်ဖြတ်နိုင်ပြီ",
+	"Courage is not the absence of fear, young alchemist. It is the will to move forward despite it.": "ဇော်ဂျီလေးရေ၊ သတ္တိဆိုတာ မကြောက်တာကို ဆိုလိုတာ မဟုတ်ဘူး။ ကြောက်နေရင်းနဲ့ပဲ ရှေ့ဆက်ဖို့ စိတ်ပိုင်းဖြတ်တာကွဲ့။",
+	"Then I shall take the first step.": "ဒါဆို ကျွန်တော် ပထမခြေလှမ်းကို လှမ်းလိုက်ပါ့မယ်။",
+	"Not every path will remain beneath your feet. Trust your instincts, and the forest will guide you.": "ခြေချလိုက်တိုင်း လမ်းက ခိုင်မြဲနေမှာ မဟုတ်ဘူး။ ကိုယ့်အတွင်းစိတ်ကို ယုံပါ။ တောက မင်းကို လမ်းပြလိမ့်မယ်။",
+	"I must learn to trust the path before me.": "ရှေ့ကလမ်းကို ယုံကြည်တတ်အောင် ကျွန်တော် သင်ယူရမယ်။",
+	"The greatest journeys are not completed by strength alone, but by the determination to rise after every fall.": "ကြီးမြတ်တဲ့ ခရီးတွေကို ခွန်အားတစ်ခုတည်းနဲ့ အဆုံးမသတ်နိုင်ဘူး။ လဲကျတိုင်း ပြန်ထမယ့် ဇွဲလုံ့လလည်း လိုတယ်ကွဲ့။",
+	"No matter how many times I fall, I will continue.": "ဘယ်နှခါပဲ လဲကျလဲ ကျွန်တော် ရှေ့ဆက်မယ်။",
+	"Then the forest shall witness your resolve.": "ဒါဆို မင်းရဲ့သန္နိဋ္ဌာန်ကို ဒီတောကြီးက သက်သေခံပေးလိမ့်မယ်။",
+	"You have faced fear, trusted the uncertain path and risen after every fall.": "မင်း အကြောက်တရားကို ရင်ဆိုင်ခဲ့ပြီ။ မရေရာတဲ့လမ်းကို ယုံကြည်ခဲ့သလို လဲကျတိုင်းလည်း ပြန်ထခဲ့တယ်။",
+	"Beyond this path awaits the ancient guardian. The Heart of the Forest is near.": "ဒီလမ်းအလွန်မှာ ရှေးဟောင်းကျောက်ရုပ်စောင့်က စောင့်နေတယ်။ တောရဲ့နှလုံးသားနဲ့ နီးလာပြီကွဲ့။",
+	"Thank you, Tay Yi. I could not have found this path without your guidance.": "ကျေးဇူးပါ၊ တေးရီ။ မင်းသာ လမ်းမပြခဲ့ရင် ဒီလမ်းကို ကျွန်တော် ရှာတွေ့မှာ မဟုတ်ဘူး။",
+
 	"Ancient Stone Guardian": "ရှေးဟောင်းကျောက်ရုပ်စောင့်",
 	"Who dares disturb the silence of this ancient forest?": "ဒီရှေးဟောင်းတောကြီးရဲ့ တိတ်ဆိတ်ငြိမ်သက်မှုကို ဘယ်သူ နှောင့်ယှက်ဝံ့တာလဲ။",
 	"I am an alchemist seeking the Philosopher's Stone.": "ကျွန်တော်က ဓာတ်လုံးကို ရှာဖွေနေတဲ့ ဇော်ဂျီတစ်ယောက်ပါ။",

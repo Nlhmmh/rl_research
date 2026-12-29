@@ -45,6 +45,12 @@ func start(forest: Node, ui: Fantasy, gain: float) -> void:
 	dialogue.panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	dialogue.panel.anchor_right = 0.73
 	dialogue.panel.grow_vertical = Control.GROW_DIRECTION_END
+	# Keep Skip clear of the growing header in either language.
+	dialogue.skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	dialogue.skip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	dialogue.skip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	dialogue.skip.offset_left = -204
+	dialogue.skip.offset_top = -48
 	dialogue.line_started.connect(_speak)
 	dialogue.line_completed.connect(_idle)
 	dialogue.dialogue_completed.connect(_finish)

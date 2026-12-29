@@ -250,7 +250,7 @@ steps (46.3 seconds). Stops and retries determine actual player time.
 `scripts/story_forest.gd` owns a fresh set of three `scenes/checkpoint.tscn`
 instances per human run. Grounded progress past each shrine's left trigger
 (20 px before centre) activates it once, including after jumping over it.
-The crystal pulses, VictorySparkle plays and the localized HUD hint fades.
+The crystal pulses, VictorySparkle plays and a localized trial completion banner fades.
 After a fall, `main.gd` clears input and restores stationary feet at the last
 shrine or entrance. The camera relocates under the fall fade. Reduced motion
 retries gaps immediately and shows a 150 ms tint on contact. Steps, furthest progress, gap credits and completed
@@ -353,7 +353,7 @@ Dedicated threat idles, hiss and recovery animations are missing. Tune rim width
 Only enemy sprites share this material. The contact controller drives a
 separate short energy increase during its existing recoil sequence.
 
-On reaching x 8050 grounded, human play freezes simulation for
+Once Tay Yi’s farewell ends, grounded human play at x ≥ 8050 freezes simulation for
 `scenes/stone_guardian.tscn` at (8270, 405). The first awakening frame
 is dormant. The eight-frame awakening uses the existing stone hum.
 Dedicated grinding, hiss and Spirit warning clips are unavailable.
@@ -758,7 +758,26 @@ this flag so the story plays every time. Restart, Watch AI and
 headless runs bypass the story. The existing chapter intro has its own
 eligibility rules below.
 
-#### Tay Yi on the first platform
+#### Tay Yi and the forest trials
+
+After the opening meeting, Courage begins at the entrance arch (x 1357).
+Later visits use grounded positions on
+the same rest platforms as the shrines. A jump past a trigger starts the visit
+on landing. Coordinates are in world pixels.
+
+| Trial | Shrine activation x | Next visit | Visit x |
+| --- | ---: | --- | ---: |
+| Courage | 3299 | Trust | 3344 |
+| Trust | 5685 | Determination | 5715 |
+| Determination | 8008 | Farewell | 8028 |
+
+In `scripts/main.gd`, `visits_finished` advances on departure or skip.
+Shrine progress and visits survive respawn. The farewell takes priority
+even if a jump crosses the Guardian threshold. `scripts/trial_banner.gd`
+uses the chapter divider in the safe area. Titles appear during movement.
+Completion uses the shrine’s existing gold motes, chime and vibration.
+The bird approaches while the message fades. Reduced motion allows the
+message to finish before dialogue opens.
 
 Every human Chapter I load includes the meeting, including full restarts.
 Checkpoint retries stay in the same scene and skip the meeting. The HUD stays hidden and simulation stays stopped through the
@@ -768,7 +787,8 @@ headless training bypass the encounter. Reduced motion goes directly to
 the perched bird with instant lines and no camera movement.
 
 - `scripts/tay_encounter.gd` coordinates the curved approach, landing at
-  (174, 420), dialogue and departure toward the first gap. It restores the
+  (174, 420) for the opening and hero-relative perches for later visits.
+  Its VISITS entries define trigger offsets, approach, facing and departure. It restores the
   camera offset and hero pose on teardown. The forest owns the temporary
   `scenes/songbird.tscn` sprite, which has no physics nodes.
 - `scripts/songbird.gd` slices transparent RGBA strips in
