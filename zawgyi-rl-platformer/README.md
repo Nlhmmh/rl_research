@@ -70,8 +70,11 @@ export GODOT=godot  # When Godot 4.8 is on PATH
 - **Play Game** uses A/D or arrows to move and W, Up or Space to jump.
   Hold a direction while jumping. Touch controls appear on touch devices and Web.
   P or Escape pauses and resumes. R restarts the chapter and clears shrines.
-  Cross a shrine on solid ground to activate it. A fall returns you to the
-  last active shrine or the entrance. Checkpoints last only for this run.
+  Cross a shrine on solid ground to activate it. Jump over thorn bushes. Keep
+  running across cracked ledges and jump before they break (0.8 seconds).
+  When debris falls, move clear of the marked landing spot. The boulder
+  starts falling after 1.2 seconds. Falls and hazard deaths return you
+  to the last active shrine or entrance and reset the hazards. Checkpoints last only for this run.
   See [Chapter I layouts](PROJECT_CONTEXT.md#chapter-i-layouts) for positions
   and policy compatibility.
 - **Watch AI** offers a random baseline and available JSON policies. Choose a

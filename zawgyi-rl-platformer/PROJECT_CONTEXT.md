@@ -245,7 +245,7 @@ reserve room for future dialogue without adding triggers.
 
 At 3 px per tick the point at Zawgyi's feet rises 87.75 px and returns
 to level ground after 53 ticks (159 px). Story gaps span 55–118 px.
-`tests/game.gd` runs all jumps with takeoffs 18–20 px before the lip and
+`tests/game.gd` runs all gap jumps with takeoffs 18–20 px before the lip and
 at least 18 px of landing margin. Continuous forward movement takes 2777
 steps (46.3 seconds). Stops and retries determine actual player time.
 
@@ -266,6 +266,38 @@ other props. Shared glow and spark textures, visibility gates and bounded
 CPU particles provide local effects. These nodes have no collision or
 simulation input.
 
+### Chapter I environmental hazards
+
+Only `forest_story` creates `scripts/forest_hazards.gd`. Coordinates are
+world pixels. Ranges replace the last 120 px of existing surfaces at the
+same elevation. Approach terrain remains solid. Entrance, shrines and
+the final clearing have no traps.
+
+| Trial | Small / wide thorn centres | Fragile spans | Boulder centres |
+| --- | --- | --- | --- |
+| Courage | 1930 / 2790 | — | — |
+| Trust | 4370 / 5260 | 4017–4137, 4892–5012 | — |
+| Determination | 6800 / 7575 | 6367–6487, 7200–7320 | 5985, 6650 |
+
+The route test jumps about 80 px before each bush. Running covers 144 px
+in the 48-tick warning, leaving about 14 ticks to spare at the tested
+takeoff. Landing or walking onto the top starts the timer. Leaving does
+not cancel it. Support ends when the six-frame break begins (12 fps).
+After 240 inactive ticks the ledge fades in over 18 ticks and waits for
+a clear body volume. Boulder zones extend 90 and 72 px either side of
+centre. After 72 warning ticks the rock accelerates at 1100 px/s² over
+302 px. A swept circle checks contact through impact. The rock fades for
+18 ticks, cools for 300 and needs a fresh entry. Hazard contact uses
+`Fall`. Reset and shrine retry clear all phases and trigger history.
+
+Tune placement, body bounds, surface span, fall physics and 60 Hz timing
+in `forest_hazards.gd`. The shared `scripts/hazard_view.gd` layer draws
+visible traps from `assets/traps/forest/`, including six equal destruction
+cells and four independent debris cells. Adjust SHAKE and CHUNK_COUNT
+there. Reduced motion suppresses shake, rotation and flying debris.
+Dedicated stone sounds are absent. Pitched footstep, skid and landing
+clips provide temporary crack, rumble and impact cues.
+
 ### Classic research contract
 
 The following numeric constants and §6 describe classic. The bridge creates
@@ -273,7 +305,11 @@ two independent classic simulators. Existing JSON level ID `himavanta-01`
 means classic only. Watch AI validates the same contract. Story uses the
 selected width, goal and gap endpoints in the same formulas. Gap width / 100
 can exceed 1 and the eight features do not encode the next elevation.
-The 1200-step AI limit cannot cover this route. Story training and policy
+Identical v2 inputs can represent a safe ledge or one about to collapse.
+A future `forest_story` observation v1 should add relative surface heights,
+thorn bounds, support flags, ledge phases and time remaining, plus boulder
+offsets, velocities, phases, trigger occupancy and timers in fixed placement
+order. This proposal is inactive. The 1200-step AI limit cannot cover this route. Story training and policy
 loading are unavailable pending a separate versioned contract and budget.
 The training bridge loads no scenery and never invokes human respawn.
 
@@ -1481,7 +1517,7 @@ user changes; no destructive Git commands; commit/push only when asked
 9. `tests/game.gd` fix + legacy `npm run test:run` when those areas change.
 
 **Future directions** (not implemented): multiple levels, moving platforms,
-new obstacles/traps, Burmese-mythology creatures/enemies, magic abilities,
+additional hazard types, Burmese-mythology creatures/enemies, magic abilities,
 collectibles, procedural levels, side-by-side agent comparison, algorithms
 beyond Q-learning/DQN, competitions, richer training visualization, and
 increasing difficulty. The reserved songbird (§11.8) is the likeliest first

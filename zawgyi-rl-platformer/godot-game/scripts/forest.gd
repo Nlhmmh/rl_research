@@ -127,6 +127,8 @@ func _register_death_frames(frames: SpriteFrames, name_id: String, first: int, c
 
 const StoryForest = preload("res://scripts/story_forest.gd")
 var layout := Sim.new()
+const HazardView = preload("res://scripts/hazard_view.gd")
+var traps: HazardView
 var checkpoints: StoryForest
 var veil: ColorRect
 
@@ -140,6 +142,8 @@ func _ready() -> void:
 		add_child(checkpoints)
 		checkpoints.z_index = 1
 		checkpoints.build(layout)
+		traps = HazardView.new(layout.hazards)
+		add_child(traps)
 		var overlay := CanvasLayer.new()
 		add_child(overlay)
 		veil = ColorRect.new()
@@ -387,11 +391,15 @@ func _begin_fall_death(env: Sim) -> void:
 		"modulate": Color(hero.modulate.r, hero.modulate.g, hero.modulate.b, hero.modulate.a),
 		"node_position": position,
 	}
-	_fall_death_trail.visible = true
+	_fall_death_trail.visible = not env.hazard_hit
 	_fall_death_active = true
 	_fall_death_time = 0.0
 	_fall_death_sfx_played = false
 	_fall_death_tilt = 0.0
+	if env.hazard_hit:
+		_play_defeat()
+		_play_sfx("Fall")
+		return
 	# Continue the fall from the current visual position with the last
 	# simulation vertical velocity (presentation only).
 	_fall_death_y = hero.position.y
@@ -443,8 +451,22 @@ func _reset_fall_death_visual() -> void:
 	hero.modulate.a = 1.0
 	hero.play("idle")
 
+func _play_defeat() -> void:
+	hero.scale = Vector2.ONE * 82 / 512
+	hero.play("lose")
+	align_feet()
+
+
 func _update_fall_death(delta: float) -> void:
 	var t := _fall_death_time
+	if hero.animation == &"lose":
+		# Let all eight defeat frames play in place before covering the retry.
+		var frames := hero.sprite_frames
+		var duration := frames.get_frame_count(&"lose") / frames.get_animation_speed(&"lose")
+		veil.color.a = smoothstep(duration, duration + 0.2, t)
+		if t >= duration + 0.2:
+			_fall_death_active = false
+		return
 	# Visual downward movement: continue the fall with the simulation
 	# gravity; no teleportation, the movement is a continuation.
 	# It stops once the sequence has hidden the character (phase C end).
@@ -511,6 +533,7 @@ func _process(delta: float) -> void:
 		stone_fx.position.y = _stone_base_y + bob
 
 func restore_story(env: Sim) -> void:
+	traps.voice.stop()
 	cancel_fall_death()
 	_fog_reset()
 	_reset_fall_death_visual()
@@ -538,6 +561,11 @@ func render(env: Sim) -> void:
 	if snap_now:
 		_camera_snap_pending = false
 	view = camera_visible_size()
+	if traps:
+		var shake := traps.sync(env.steps, camera.get_screen_center_position().x,
+			view.x, reduced_motion, _effects_db, _can_play())
+		if shake > 0:
+			_land_offset = shake
 	if checkpoints:
 		ambience.position.x = clampf(camera.position.x - Sim.WIDTH / 2, 0, layout.world_width - Sim.WIDTH)
 	if not _fall_death_active:
@@ -578,13 +606,10 @@ func render(env: Sim) -> void:
 				$VictoryFanfare.play()
 	elif terminal:
 		if death_cause(env.reason) == "ravine":
-			# Ravine death: dedicated falling-death presentation.
-			# The lying-down collapse animation must not play.
+			# Story contact deaths share the retry gate with ravine falls.
 			_begin_fall_death(env)
 		else:
-			hero.scale = Vector2.ONE * 82 / 512
-			hero.play("lose")
-			align_feet()
+			_play_defeat()
 			if not _celebrated:
 				_celebrated = true
 				hero_fx.call("burst", true, 0.8)

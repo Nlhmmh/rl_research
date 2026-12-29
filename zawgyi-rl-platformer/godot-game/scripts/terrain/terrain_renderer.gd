@@ -75,6 +75,8 @@ static func build(parent_platforms: Node, _parent_decor: Node, layout: Sim = Sim
 		var tex: Texture2D = meta["texture"]
 		var x0 := float(seg[0])
 		var x1 := float(seg[1])
+		if layout.hazards and layout.hazards.fragile.has(i):
+			x1 -= Sim.Hazards.SPAN
 		var surface_left: float = meta["surface_left_px"]
 		var surface_right: float = meta["surface_right_px"]
 		var surface_y: float = meta["surface_y_px"]

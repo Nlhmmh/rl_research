@@ -221,7 +221,69 @@ func check_background(forest: Node2D) -> void:
 	assert(near.get_global_transform_with_canvas().get_scale().is_equal_approx(trees))
 
 
+const Sim = preload("res://scripts/environment.gd")
+const H = Sim.Hazards
+
+
+func check_hazards() -> void:
+	assert(Sim.new().hazards == null)
+	var env := Sim.new(Sim.STORY)
+	var slab := env.hazards.fragile[7]
+	var rock := env.hazards.rocks[0]
+	var death_step := 0
+	for attempt in 2:
+		env.reset()
+		assert(slab.phase == H.Phase.STABLE and rock.phase == H.Phase.WAITING)
+		env.x = rock.at.x
+		env.y = rock.at.y
+		env.step(0)
+		assert(rock.phase == H.Phase.WARNING)
+		for tick in rock.warning:
+			env.step(0)
+		assert(rock.phase == H.Phase.FALLING and not env.is_terminal())
+		for tick in 60:
+			env.step(0)
+		assert(env.reason == "Fall" and (attempt == 0 or death_step == env.steps))
+		death_step = env.steps
+	env.reset()
+	env.x = slab.at.x
+	env.y = slab.at.y
+	env.step(0)
+	for tick in H.CRACK - 1:
+		env.step(0)
+	assert(env.grounded and slab.phase == H.Phase.WARNING)
+	env.step(0)
+	assert(not env.grounded and slab.phase == H.Phase.COLLAPSING)
+	var safe := Vector2(slab.at.x - H.SPAN, slab.at.y)
+	for tick in H.BREAK:
+		env.hazards.advance(safe, safe, Sim.DT)
+	assert(slab.phase == H.Phase.INACTIVE and not env.hazards.supports(7, slab.at.x))
+	var overlap := slab.at + Vector2.DOWN * 10
+	for tick in H.REBUILD + H.FADE:
+		env.hazards.advance(overlap, overlap, Sim.DT)
+	assert(slab.phase == H.Phase.REGENERATING and not env.hazards.supports(7, slab.at.x))
+	env.hazards.advance(safe, safe, Sim.DT)
+	assert(slab.phase == H.Phase.STABLE and env.hazards.supports(7, slab.at.x))
+	env.reset()
+	env.x = rock.at.x - rock.trigger + 5
+	env.y = rock.at.y
+	for tick in 120:
+		env.step(0)
+	assert(rock.phase == H.Phase.IMPACT and rock.drop == H.DROP)
+	for tick in H.FADE:
+		env.step(0)
+	assert(rock.phase == H.Phase.COOLDOWN)
+	for tick in H.COOLDOWN:
+		env.step(0)
+	assert(rock.phase == H.Phase.WAITING and not env.is_terminal())
+	env.step(1)
+	env.step(1)
+	env.step(2)
+	assert(rock.phase == H.Phase.WARNING)
+
+
 func check_story(game: Node) -> void:
+	check_hazards()
 	var env: RefCounted = game.env
 	var checkpoints: Node = game.forest.checkpoints
 	assert(env.level == "forest_story" and not env.timed)
@@ -231,7 +293,11 @@ func check_story(game: Node) -> void:
 	for i in range(16):
 		var edge: int = env.ground[i][1]
 		while env.x < edge - 20 and not env.is_terminal():
-			env.step(2)
+			var action := 2
+			for bush: Rect2 in env.hazards.thorns:
+				if env.grounded and absf(bush.get_center().x - env.x - 80) <= 1:
+					action = 5
+			env.step(action)
 			checkpoints.advance(env)
 		assert(env.grounded and not env.is_terminal())
 		env.step(5)
@@ -265,6 +331,11 @@ func check_story(game: Node) -> void:
 		game._physics_process(0)
 		var spawn := Vector2(env.x, env.y)
 		assert(game.forest.checkpoints.spawn == spawn)
+		if i == 6:
+			env.x = env.hazards.thorns[2].get_center().x
+			env.y = env.surface(8)
+			game._physics_process(0)
+			assert(game.running and Vector2(env.x, env.y) == spawn)
 		env.x = env.ground[i][0] - 40
 		env.y = 589
 		env.vy = 300

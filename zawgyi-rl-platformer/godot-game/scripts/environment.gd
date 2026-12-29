@@ -1,5 +1,9 @@
 extends RefCounted
 
+const Hazards = preload("res://scripts/forest_hazards.gd")
+var hazards: Hazards
+var hazard_hit := false
+
 const WIDTH := 1550.0
 const HEIGHT := 540.0
 const FLOOR_Y := 420.0
@@ -70,6 +74,7 @@ func _init(layout: String = CLASSIC) -> void:
 	if layout == STORY:
 		level = STORY
 		ground = STORY_GROUND
+		hazards = Hazards.new(ground)
 		world_width = ground.back()[1]
 		goal = STORY_GOAL
 		timed = false
@@ -80,6 +85,8 @@ func surface(index: int) -> float:
 
 
 func reset(_seed: int = 0) -> void:
+	if hazards:
+		hazards.reset()
 	x = SPAWN
 	y = FLOOR_Y
 	vx = 0
@@ -87,6 +94,7 @@ func reset(_seed: int = 0) -> void:
 	grounded = true
 	steps = 0
 	reason = ""
+	hazard_hit = false
 	furthest = SPAWN
 	gaps = 0
 	reward = 0
@@ -96,12 +104,14 @@ func reset(_seed: int = 0) -> void:
 # Keep elapsed steps and reward high-water marks across human retries.
 func respawn(feet: Vector2) -> void:
 	assert(level == STORY and reason == "Fall")
+	hazards.reset()
 	x = feet.x
 	y = feet.y
 	vx = 0
 	vy = 0
 	grounded = true
 	reason = ""
+	hazard_hit = false
 	reward = 0
 
 
@@ -120,12 +130,15 @@ func step(action: int) -> void:
 	vy = -390.0 if grounded and action >= 3 else vy + 900 * DT
 	x = clampf(x + vx * DT, 0, world_width)
 	y += vy * DT
+	hazard_hit = hazards != null and hazards.advance(Vector2(old_x, old_y), Vector2(x, y), DT)
 	grounded = false
 	if vy >= 0:
 		for i in ground.size():
 			var segment: Array = ground[i]
 			var floor_y := surface(i)
 			if old_y <= floor_y and y >= floor_y and x >= segment[0] and x <= segment[1]:
+				if hazards and not hazards.supports(i, x):
+					continue
 				grounded = true
 				y = floor_y
 				vy = 0
@@ -142,7 +155,7 @@ func step(action: int) -> void:
 		reward += 4
 	if grounded and x >= goal:
 		reason = "Goal"
-	elif y > HEIGHT + 50:
+	elif hazard_hit or y > HEIGHT + 50:
 		reason = "Fall"
 	elif timed and steps >= LIMIT:
 		reason = "Timeout"
