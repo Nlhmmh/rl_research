@@ -29,6 +29,9 @@ func run() -> void:
 	game.play(false)
 	await process_frame
 	check_background(game.forest)
+	check_story(game)
+	game.restart()
+	assert(game.forest.checkpoints.reached == 0)
 	Input.action_press("move_right")
 	game._physics_process(0)
 	assert(game.env.x == 83)
@@ -83,6 +86,7 @@ func run() -> void:
 	game.menu()
 	await process_frame
 	game.play(true)
+	assert(game.env.level == "forest_classic" and game.forest.checkpoints == null)
 	await process_frame
 	assert(game.toggle.get_parent().size.x <= 941)
 	game.select(0)
@@ -122,6 +126,9 @@ func run() -> void:
 		assert(game.inspector.get_global_rect().encloses(game.panel.get_global_rect()))
 	assert(game.metrics[1].text == str(game.env.steps))
 	for i in range(301):
+		game._physics_process(0)
+	if game.forest.fall_death_in_progress():
+		game.forest._process(0.95)
 		game._physics_process(0)
 	assert(game.result.visible)
 	var final_steps: int = game.env.steps
@@ -212,3 +219,57 @@ func check_background(forest: Node2D) -> void:
 	camera.zoom = initial
 	controller.call("_apply")
 	assert(near.get_global_transform_with_canvas().get_scale().is_equal_approx(trees))
+
+
+func check_story(game: Node) -> void:
+	var env: RefCounted = game.env
+	var checkpoints: Node = game.forest.checkpoints
+	assert(env.level == "forest_story" and not env.timed)
+	assert(env.ground.size() == 17 and game.forest.terrain._anchors.size() == 17)
+	assert(game.forest.camera.limit_right == env.world_width)
+	# Run continuously, launching 18–20 pixels before each lip.
+	for i in range(16):
+		var edge: int = env.ground[i][1]
+		while env.x < edge - 20 and not env.is_terminal():
+			env.step(2)
+			checkpoints.advance(env)
+		assert(env.grounded and not env.is_terminal())
+		env.step(5)
+		while not env.grounded and not env.is_terminal():
+			env.step(2)
+		assert(env.grounded and env.y == env.surface(i + 1))
+		assert(env.x >= env.ground[i + 1][0] + 18)
+	while not env.is_terminal():
+		env.step(2)
+		checkpoints.advance(env)
+	assert(env.reason == "Goal" and checkpoints.reached == 3)
+	assert(not checkpoints.advance(env))
+	print("Story goal at step ", env.steps)
+	# Force a fall after backtracking, exercising the real human retry path.
+	game.restart()
+	env = game.env
+	game.forest.apply_effects(1, false)
+	env.x = 584
+	env.y = 589
+	env.vy = 300
+	env.grounded = false
+	game._physics_process(0)
+	assert(game.forest.fall_death_in_progress())
+	game.forest._process(0.95)
+	game._physics_process(0)
+	assert(game.running and env.x == 80 and game.forest.hero.visible)
+	game.forest.apply_effects(0, true)
+	for i in [6, 11, 16]:
+		env.x = env.ground[i][0] + 180
+		env.y = env.surface(i)
+		game._physics_process(0)
+		var spawn := Vector2(env.x, env.y)
+		assert(game.forest.checkpoints.spawn == spawn)
+		env.x = env.ground[i][0] - 40
+		env.y = 589
+		env.vy = 300
+		env.grounded = false
+		game._physics_process(0)
+		assert(game.running and not env.is_terminal() and env.grounded)
+		assert(Vector2(env.x, env.y) == spawn and env.vx == 0 and env.vy == 0)
+		assert(game.intro_done and not game.forest.checkpoints.advance(env))

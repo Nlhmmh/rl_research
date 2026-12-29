@@ -38,6 +38,18 @@ func _ready() -> void:
 	_apply()
 
 
+func extend_sheets() -> void:
+	# Neighbours share the original texture. At a sheet boundary the
+	# centre and its neighbours swap orientation without a texture seam.
+	for sheet in _sheets:
+		var art: Sprite2D = sheet.node.get_node("Art")
+		for side in [-1, 1]:
+			var neighbour := art.duplicate() as Sprite2D
+			neighbour.flip_h = true
+			neighbour.position.x = sheet.width * side
+			sheet.node.add_child(neighbour)
+
+
 func _process(_delta: float) -> void:
 	_apply()
 
@@ -56,9 +68,18 @@ func _apply() -> void:
 		var factor := maxf(viewport.x / sheet.width, base * lerpf(1.0, lens, rate.z))
 		var margin := (sheet.width * factor - viewport.x) * 0.5
 		var dx := (center.x - Sim.WIDTH * 0.5) * rate.x * factor
+		var origin_x := -margin - clampf(dx, -margin, margin)
+		var scale_x := factor
+		if _camera.limit_right > Sim.WIDTH:
+			var width := sheet.width * factor
+			var tile := floori(dx / width + 0.5)
+			origin_x = -margin - (dx - tile * width)
+			if tile % 2 != 0:
+				scale_x = -factor
+				origin_x += width
 		var dy := (Sim.HEIGHT * 0.5 - center.y) * rate.y * base
 		# Keep the lower canopy registered as the lens changes. The sky
 		# and peaks have no vertical travel or lens influence.
 		var extra_height := maxf(0.0, Sim.HEIGHT * factor - viewport.y)
-		var origin := Vector2(-margin - clampf(dx, -margin, margin), minf(0.0, dy - extra_height * 0.7))
-		sheet.node.transform = Transform2D(0.0, Vector2.ONE * factor, 0.0, origin) * sheet.original
+		var origin := Vector2(origin_x, clampf(dy - extra_height * 0.7, -extra_height, 0.0))
+		sheet.node.transform = Transform2D(0.0, Vector2(scale_x, factor), 0.0, origin) * sheet.original

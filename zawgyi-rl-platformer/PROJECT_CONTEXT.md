@@ -13,10 +13,10 @@ Paths are relative to `zawgyi-rl-platformer/` unless prefixed with `/`
 
 Nathan's reinforcement-learning research project is an educational 2D
 platformer inspired by Burmese mythology. **Zawgyi (ဇော်ဂျီ)**, a mystical
-Burmese alchemist in traditional red clothing, crosses three gaps in
+Burmese alchemist in traditional red clothing, crosses the gaps in
 **Himavanta Forest (ဟိမဝန္တာတော)** to reach the legendary **Philosopher's
-Stone (ဓာတ်လုံး)**. The same deterministic level supports manual play,
-watching a trained agent, and training independent Q-learning or DQN agents.
+Stone (ဓာတ်လုံး)**. Two layouts share one deterministic simulator. Human Play uses the story
+layout. Watch AI, training and evaluation use the classic layout.
 The interface supports English and Burmese (မြန်မာ) Unicode throughout.
 
 The project's purpose is learning, experimenting with, and visualizing
@@ -224,7 +224,58 @@ windows.
 | `ParallaxController`, `Camera` | `parallax_controller.gd` (§11.3); `Camera2D` (480,270) with `ResponsiveCamera` (§11.2) |
 | 15 `AudioStreamPlayer`s | Pickup, VictorySparkle, VictoryFanfare, Jump, Land, Footstep, Skid, Fall, Timeout, FallingWhistle, GapCleared, EpisodeStart, WaterfallLoop, BirdsLoop, StoneHumLoop (§11.9) |
 
-## 5. Simulator contract (`scripts/environment.gd`, 144 lines)
+## 5. Simulator contract (`scripts/environment.gd`)
+
+### Chapter I layouts
+
+`main.gd` creates a simulator before adding the forest scene. Both terrain
+and gameplay read that instance. `Sim.new()` defaults to `forest_classic`.
+`Sim.new(Sim.STORY)` selects the untimed `forest_story` layout, 8568 × 540
+with spawn (80, 420), goal (8410, 405) and 17 inclusive [left, right, feet Y]
+platforms. Adjacent sections share a safe platform. The x boundaries below
+reserve room for future dialogue without adding triggers.
+
+| Section | x range | Gaps | Shrine centre (x, y) |
+| --- | --- | ---: | --- |
+| Forest Entrance | 0–1357 | 2 | — |
+| Trial of Courage | 1357–3319 | 4 | 3319, 410 |
+| Trial of Trust | 3319–5705 | 5 | 5705, 377 |
+| Trial of Determination | 5705–8028 | 5 | 8028, 405 |
+| Heart of the Forest | 8028–8568 | 0 | — |
+
+At 3 px per tick the point at Zawgyi's feet rises 87.75 px and returns
+to level ground after 53 ticks (159 px). Story gaps span 55–118 px.
+`tests/game.gd` runs all jumps with takeoffs 18–20 px before the lip and
+at least 18 px of landing margin. Continuous forward movement takes 2777
+steps (46.3 seconds). Stops and retries determine actual player time.
+
+`scripts/story_forest.gd` owns a fresh set of three `scenes/checkpoint.tscn`
+instances per human run. Grounded progress past each shrine's left trigger
+(20 px before centre) activates it once, including after jumping over it.
+The crystal pulses, VictorySparkle plays and the localized HUD hint fades.
+After a fall, `main.gd` clears input and restores stationary feet at the last
+shrine or entrance. The camera relocates under the fall fade. Reduced motion
+retries immediately. Steps, furthest progress, gap credits and completed
+encounters survive. A full restart clears all of them. No checkpoint file
+is written.
+
+`scripts/forest_prop.gd` places six `assets/forest/prop-*.png` textures and
+`assets/interactive/checkpoints/checkpoint-shrine.png` by their alpha bases.
+The import limits are 192 px for mushrooms, 320 for lanterns and 512 for
+other props. Shared glow and spark textures, visibility gates and bounded
+CPU particles provide local effects. These nodes have no collision or
+simulation input.
+
+### Classic research contract
+
+The following numeric constants and §6 describe classic. The bridge creates
+two independent classic simulators. Existing JSON level ID `himavanta-01`
+means classic only. Watch AI validates the same contract. Story uses the
+selected width, goal and gap endpoints in the same formulas. Gap width / 100
+can exceed 1 and the eight features do not encode the next elevation.
+The 1200-step AI limit cannot cover this route. Story training and policy
+loading are unavailable pending a separate versioned contract and budget.
+The training bridge loads no scenery and never invokes human respawn.
 
 Deterministic, explicitly stepped `RefCounted` environment. No rendering,
 camera or UI.
@@ -483,7 +534,7 @@ gap-cleared chime, footstep every 14 grounded steps, falling whistle
 
 `forest.gd` feeds targets via `set_follow_target(feet,vx,grounded,speed,snap)`;
 the camera smooths in its own `_process` (own smoothing off, limits
-0,0–1550,540). Zoom derives directly from the effective viewport
+0,0 to layout width,540). Zoom derives directly from the effective viewport
 (`canvas_items+expand` ⇒ no double scaling).
 
 | Constant | Value |
@@ -491,7 +542,7 @@ the camera smooths in its own `_process` (own smoothing off, limits
 | Hero height world | 82px; ratio by aspect/touch (below) |
 | Smoothing (pos/look/zoom) | 7.0 / 4.5 / 9.0, exponential `1−exp(−kΔ)` (Δ scaled by playback speed) |
 | Look-ahead | 0.125 × visible width while moving; never under reduced motion |
-| Dead zones | X 0.10, Y 0.175 of visible size |
+| Dead zones | X 0.10 of visible width, Y 0.5 px tolerance |
 | Ground anchor | 0.78 screen fraction; refreshed only while grounded |
 | Victory zoom | ×1.12 over 0.9s smoothstep; cancelled by reduced motion/snap |
 | Min visible width | 460px |
@@ -503,7 +554,7 @@ zoom = `vp.y/visible_height`. Position is world-clamped (centred when the
 view covers the world). API: `set_follow_target`, `set_frozen`,
 `set_reduced_motion`, `reset_smoothing_state`, `begin/cancel_victory_zoom`,
 `refresh_zoom_target`, `visible_size`, `viewport_params`. Snaps occur on
-episode start/reset and intro activation.
+episode start/reset, human respawn and intro activation.
 
 ### 11.3 Parallax (`parallax_controller.gd`, 64 lines)
 
@@ -512,13 +563,13 @@ The six backdrop sheets live on two independent `CanvasLayer`s
 `follow_viewport_enabled=false`) and are positioned in code each frame —
 not by engine parallax scrolling. Only `FoliageFrame` and the
 `foreground.gd` ferns use engine `Parallax2D`. Each sheet's `Art` is scaled
-to `Sim.HEIGHT/tex_height` (single sheet, no sideways copies).
+to `Sim.HEIGHT/tex_height` with mirrored neighbours for story play.
 
 Per-layer travel `Vector3(x, y, zoom-influence)`, applied after the camera
 (`process_priority = camera+1`, also on `size_changed`):
 `base=vp.y/540`; `lens=zoom.x/base` (removes expand-height factor);
 `factor=max(vp.x/sheet_width, base·lerp(1,lens,z))`; x-origin clamped by
-margin, y from camera centre plus `extra_height·0.7` registration for the
+margin in classic and wrapped across mirrored sheets in story, y from camera centre plus `extra_height·0.7` registration for the
 lower canopy.
 
 | Layer | x | y | zoom influence |
@@ -541,16 +592,16 @@ exist.
 ### 11.4 Terrain (`scripts/terrain/`)
 
 **Active:** `terrain_renderer.gd` (124) builds exactly one primary
-`Sprite2D` per `Sim.GROUND` segment from complete platform sprites
+`Sprite2D` per selected ground segment from complete platform sprites
 `assets/terrain/platforms/platform-01…04-*.png` (1050×960, 1088×913,
 1130×864, 1275×768 RGBA). Measured source anchors (px): P1 L18/R1033/Y209;
 P2 L19/R1069/Y147; P3 L10/R1120/Y120; P4 L7/R1267/Y171. Uniform scale =
-segment width / anchor span; holder at `(x0−L·s, FLOOR_Y−Y·s)`, `z_index=2`,
+segment width / anchor span; holder at `(x0−L·s, surface(i)−Y·s)`, `z_index=2`,
 `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS`. No tiles/foundations/edges underlay.
-Debug drawing only in editor or `ZAWGYI_TERRAIN_DEBUG=1`.
+Enable debug drawing with `ZAWGYI_TERRAIN_DEBUG=1`.
 `apply_quality()` is a deliberate no-op.
 
-Verified alignment (terrain check, §16): P1 scale 0.2759, 0–280, bottom 627;
+Classic alignment (terrain check, §16): P1 scale 0.2759, 0–280, bottom 627;
 P2 0.2905, 345–650, bottom 643; P3 0.3018, 715–1050, bottom 645; P4 0.3373,
 1125–1550, bottom 621 — surface line 420.0 in all cases.
 
@@ -596,8 +647,8 @@ eligibility rules below.
 
 #### Tay Yi on the first platform
 
-Every human Chapter I load includes the meeting, including restarts and
-retries. The HUD stays hidden and simulation stays stopped through the
+Every human Chapter I load includes the meeting, including full restarts.
+Checkpoint retries stay in the same scene and skip the meeting. The HUD stays hidden and simulation stays stopped through the
 encounter. Skipping the opening or title still leads to the meeting.
 Skip Conversation applies only to the current run. Watch AI and
 headless training bypass the encounter. Reduced motion goes directly to
@@ -669,7 +720,8 @@ Assets: `raw_assets/zawgyi-fall-death-spritesheet.png` →
 `tools/process_fall_death_assets.py` →
 `assets/characters/zawgyi/fall_death.png` (6 cells 387×444). Sounds:
 `FallingWhistle` + `Fall` at start, `VictorySparkle` chime at ~0.6s (§18 #2).
-Skipped at playback speed ≠1 or reduced motion (dialog then immediate).
+Skipped at presentation speed ≠1 or reduced motion. Human falls use the
+retry path in §5. In Watch AI,
 `main.gd` defers the result dialog until
 `forest.fall_death_in_progress()` is false; `_reset_episode` calls
 `forest.cancel_fall_death()`. The ravine result dialog jewel is the hero
@@ -1332,7 +1384,7 @@ python -m tests.parity          # needs Node with TypeScript support
 
 | Suite | Coverage |
 | --- | --- |
-| `godot-game/tests/game.gd` (214) | Temp `user://ui-test-*.cfg`: Tab focus; Burmese title <730px @29pt + glyph coverage; `check_background` (flock/waterfall nodes; far-layer canvas scale invariant at 1.5× zoom, near layer grows <1.5×, restores); move step x==83; pause→leave→settings (dialog heights 0.80/0.85, sliders, volume persistence); human untimed (1201 steps not terminal); synthetic touch pads (x==83, vy<0); focus-out clears/pauses; Watch dock ≤941px, collapse hides dock; paste `{}` → Error; speed cycle 1→2→4→1 with steps/tick = speed; inspector tabs non-overlapping + panel enclosed; **exact playback** of bundled policies at 1×/2×/4× (Q 500 steps, DQN 466, exact reward/success, result dialog); import `dqn.json` into temp user folder (1 file, algorithm dqn); prints `Game checks passed` |
+| `godot-game/tests/game.gd` (214) | Story reachability, shrine activation, respawn and restart. Temp `user://ui-test-*.cfg`: Tab focus; Burmese title <730px @29pt + glyph coverage; `check_background` (flock/waterfall nodes; far-layer canvas scale invariant at 1.5× zoom, near layer grows <1.5×, restores); move step x==83; pause→leave→settings (dialog heights 0.80/0.85, sliders, volume persistence); human untimed (1201 steps not terminal); synthetic touch pads (x==83, vy<0); focus-out clears/pauses; Watch dock ≤941px, collapse hides dock; paste `{}` → Error; speed cycle 1→2→4→1 with steps/tick = speed; inspector tabs non-overlapping + panel enclosed; **exact playback** of bundled policies at 1×/2×/4× (Q 500 steps, DQN 466, exact reward/success, result dialog); import `dqn.json` into temp user folder (1 file, algorithm dqn); prints `Game checks passed` |
 | `godot-game/tests/terrain_check.gd` (37) | Temporary alignment check (self-described, not a shipped test): 1 sprite/segment, uniform scale, endpoints + 420px line within 0.01; per-platform scale/depth printout |
 | `ai-training/tests/test_training.py` (5) | Q update/ties/ε-decay; `Selection` (equal-steps = stale, resets on faster); bridge slots (invalid action errors without advancing slot 0; clean exit 0); DQN replay/target (no sync before 250, copy ≠ shared memory); deployment round-trip both algorithms (RNG/params/ε untouched by verify-eval) + corruption rejection (DQN weight pop, Q bad key) |
 | `ai-training/tests/parity.py` + `reference.mjs` | 1883-action fixed trace (idle×1201 timeout leg, right×110, left×35, jump-left×3, jump×55, jump-right×5, 470 mixed steps) Godot-vs-TS: obs/floats <1e-10, exact elsewhere, identical actions; asserts all-state reasons = `{"",Timeout,Fall,Goal}`. `reference.mjs` resolves `legacy-web/src/modules/`, registers `.ts` hooks, optionally replays legacy Q/TF greedy choices (throws on mismatch) |

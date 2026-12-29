@@ -1,7 +1,8 @@
 # Zawgyi: Quest for the Philosopher's Stone
 
-Guide a Burmese alchemist across three gaps in Himavanta Forest. Play the game
-or watch a policy attempt the same level. Python handles training separately.
+Guide a Burmese alchemist through five sections of Himavanta Forest.
+**Play Game** uses `forest_story` (16 gaps). **Watch AI**, Python training
+and evaluation use `forest_classic` (the original three gaps).
 
 ## Working directory
 
@@ -63,12 +64,16 @@ export GODOT=godot  # When Godot 4.8 is on PATH
 - **Tay Yi** meets Zawgyi on the first platform after the Chapter I walk-in.
   Tap, click or press Space, Enter or Right to reveal a line, then again to
   advance. **Skip Conversation** or Escape ends the encounter. The meeting plays
-  on every human Chapter I load, including restarts and retries.
+  on every fresh Chapter I load and full restart. Falls skip the meeting.
   Reduced motion keeps the conversation
   with still positioning and instant text.
 - **Play Game** uses A/D or arrows to move and W, Up or Space to jump.
   Hold a direction while jumping. Touch controls appear on touch devices and Web.
-  P or Escape pauses and resumes. R restarts.
+  P or Escape pauses and resumes. R restarts the chapter and clears shrines.
+  Cross a shrine on solid ground to activate it. A fall returns you to the
+  last active shrine or the entrance. Checkpoints last only for this run.
+  See [Chapter I layouts](PROJECT_CONTEXT.md#chapter-i-layouts) for positions
+  and policy compatibility.
 - **Watch AI** offers a random baseline and available JSON policies. Choose a
   policy and press Start. Cycle 1×, 2× and 4×. Details shows the episode,
   Decision shows the last input and values, and History shows recorded results.

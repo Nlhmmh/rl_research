@@ -1,6 +1,5 @@
 extends Node2D
-## Presentation layer for the deterministic simulator (scripts/environment.gd
-## is untouched). forest.gd renders snapshots, owns the camera presentation,
+## Presentation layer for the deterministic simulator. forest.gd renders snapshots, owns the camera presentation,
 ## and drives the visual-overhaul components from real state transitions:
 ## grounded/airborne edges, direction changes, run start, and terminal
 ## outcomes. Nothing here writes simulation state, and all decorative
@@ -126,7 +125,32 @@ func _register_death_frames(frames: SpriteFrames, name_id: String, first: int, c
 		part.region = Rect2((first + i) * cell_w, 0.0, cell_w, cell_h)
 		frames.add_frame(name_id, part)
 
+const StoryForest = preload("res://scripts/story_forest.gd")
+var layout := Sim.new()
+var checkpoints: StoryForest
+var veil: ColorRect
+
+
 func _ready() -> void:
+	camera.set("world_width", layout.world_width)
+	camera.limit_right = int(layout.world_width)
+	if layout.level == Sim.STORY:
+		$ParallaxController.extend_sheets()
+		checkpoints = StoryForest.new()
+		add_child(checkpoints)
+		checkpoints.z_index = 1
+		checkpoints.build(layout)
+		var overlay := CanvasLayer.new()
+		add_child(overlay)
+		veil = ColorRect.new()
+		overlay.add_child(veil)
+		veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		veil.color = Color("081f26", 0)
+		$Zawgyi.z_index = 4
+		$HeroFx.z_index = 5
+		$Stone.z_index = 3
+		$StoneFx.z_index = 3
 	# Foreground remains in camera space with automatic horizontal scroll.
 	var frame: Sprite2D = $FoliageFrame/Art
 	frame.scale = Vector2.ONE * Sim.HEIGHT / frame.texture.get_height()
@@ -135,19 +159,21 @@ func _ready() -> void:
 	continuation.flip_h = true
 	continuation.position.x = frame.texture.get_width() * frame.scale.x
 	$FoliageFrame.add_child(continuation)
+	if checkpoints:
+		$FoliageFrame.repeat_size.x = continuation.position.x * 2.0
 	get_viewport().size_changed.connect(fit)
 	fit()
 	camera.set_reduced_motion(reduced_motion)
 	# Grounded terrain (presentation only): one complete platform sprite per
-	# segment, surface line aligned to Sim.FLOOR_Y from measured anchors; see terrain/.
-	terrain = TerrainRendererC.build($Platforms, $Decor)
+	# segment, surface line aligned to layout.surface(i) from measured anchors; see terrain/.
+	terrain = TerrainRendererC.build($Platforms, $Decor, layout)
 	stone.sprite_frames = SpriteFrames.new()
 	clip(stone, "shine", STONE, 0, 9, 8)
-	_stone_base_y = Sim.FLOOR_Y - 17
-	stone.position = Vector2(Sim.GOAL, _stone_base_y)
+	_stone_base_y = layout.surface(layout.ground.size() - 1) - 17
+	stone.position = Vector2(layout.goal, _stone_base_y)
 	stone.scale = Vector2.ONE * 36 / 272
 	stone.play("shine")
-	stone_fx.position = Vector2(Sim.GOAL, _stone_base_y)
+	stone_fx.position = Vector2(layout.goal, _stone_base_y)
 	hero.sprite_frames = SpriteFrames.new()
 	clip(hero, "idle", HERO, 0, 2, 2)
 	clip(hero, "walk", HERO, 2, 4, 1 / 0.14)
@@ -174,6 +200,8 @@ func apply_effects(tier: int, is_reduced: bool) -> void:
 		camera.call("set_reduced_motion", is_reduced)
 	if not is_node_ready():
 		return
+	if checkpoints:
+		checkpoints.apply_quality(tier, is_reduced)
 	if terrain != null and terrain.has_method("apply_quality"):
 		terrain.apply_quality(tier, is_reduced)
 	for node in [ambience, hero_fx, stone_fx, decor]:
@@ -233,7 +261,9 @@ func _set_loop_volumes(hero_x: float) -> void:
 	for fall_x in FALLS_X:
 		falls_near = maxf(falls_near, clampf(1.0 - absf(hero_x - fall_x) / FALLS_RANGE, 0.0, 1.0))
 	_sfx("WaterfallLoop").volume_db = lerpf(-30.0, -10.0, falls_near) + _effects_db
-	var stone_near := clampf(1.0 - absf(hero_x - Sim.GOAL) / STONE_HUM_RANGE, 0.0, 1.0)
+	if checkpoints:
+		falls_near = maxf(falls_near, clampf(1.0 - absf(hero_x - 4650) / 940, 0, 1))
+	var stone_near := clampf(1.0 - absf(hero_x - layout.goal) / STONE_HUM_RANGE, 0.0, 1.0)
 	_sfx("StoneHumLoop").volume_db = lerpf(-30.0, -12.0, stone_near) + _effects_db
 
 func set_effects_volume(db: float) -> void:
@@ -357,8 +387,11 @@ func _begin_fall_death(env: Sim) -> void:
 		"modulate": Color(hero.modulate.r, hero.modulate.g, hero.modulate.b, hero.modulate.a),
 		"node_position": position,
 	}
+	_fall_death_trail.visible = true
 	_fall_death_active = true
 	_fall_death_time = 0.0
+	_fall_death_sfx_played = false
+	_fall_death_tilt = 0.0
 	# Continue the fall from the current visual position with the last
 	# simulation vertical velocity (presentation only).
 	_fall_death_y = hero.position.y
@@ -458,9 +491,9 @@ func _update_fall_death(delta: float) -> void:
 		_fall_death_sfx_played = true
 		if _can_play():
 			_play_sfx("VictorySparkle")
-	# No background fade/dim and no forest-node lift: the background
-	# only shakes (camera.offset above). The hero stays hidden
-	# (phase C hid it) until the next episode reset.
+	# Cover the camera relocation during the last part of a story fall.
+	if veil:
+		veil.color.a = smoothstep(FALL_HIDE_END, FALL_TOTAL, t)
 	if t >= FALL_TOTAL:
 		_fall_death_active = false
 
@@ -477,6 +510,19 @@ func _process(delta: float) -> void:
 		stone.position.y = _stone_base_y + bob
 		stone_fx.position.y = _stone_base_y + bob
 
+func restore_story(env: Sim) -> void:
+	cancel_fall_death()
+	_fog_reset()
+	_reset_fall_death_visual()
+	_fall_death_trail.visible = false
+	_prev_gaps = env.gaps
+	_prev.steps = env.steps
+	render(env)
+	_set_loop_volumes(env.x)
+	if veil.color.a > 0:
+		veil.create_tween().tween_property(veil, "color:a", 0.0, 0.22)
+
+
 func render(env: Sim) -> void:
 	var half := view.x * 0.5
 	var step_edge := env.steps != int(_prev["steps"])
@@ -492,6 +538,8 @@ func render(env: Sim) -> void:
 	if snap_now:
 		_camera_snap_pending = false
 	view = camera_visible_size()
+	if checkpoints:
+		ambience.position.x = clampf(camera.position.x - Sim.WIDTH / 2, 0, layout.world_width - Sim.WIDTH)
 	if not _fall_death_active:
 		hero.position = Vector2(env.x, minf(env.y, Sim.HEIGHT - 12))
 		hero.flip_h = env.vx < 0

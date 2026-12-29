@@ -2,7 +2,7 @@ extends SceneTree
 
 const Sim = preload("res://scripts/environment.gd")
 const Policy = preload("res://scripts/policy.gd")
-var pair := [Sim.new(), Sim.new()]
+var pair := [Sim.new(Sim.CLASSIC), Sim.new(Sim.CLASSIC)]
 var policy := Policy.new()
 
 

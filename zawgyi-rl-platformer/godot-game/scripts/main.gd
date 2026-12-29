@@ -338,8 +338,9 @@ func play(ai: bool) -> void:
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	_clear_screen()
 	watching = ai
-	env.timed = ai
+	env = Sim.new(Sim.CLASSIC if ai else Sim.STORY)
 	forest = Forest.instantiate()
+	forest.layout = env
 	add_child(forest)
 	if ai:
 		_spectator()
@@ -789,6 +790,8 @@ func _refresh() -> void:
 	# or nulled, so never touch them without a live toggle button.
 	if not is_instance_valid(toggle):
 		return
+	if not watching and is_ravine_death() and not dialog_name and not _fall_death_pending():
+		_respawn()
 	last_refresh = env.steps
 	var state := "Running" if running else ("Paused" if started else "Ready")
 	if env.is_terminal():
@@ -796,7 +799,7 @@ func _refresh() -> void:
 	var hint := "Pause" if running else ("Resume" if started else "Start")
 	if toggle.get_meta("hint_key") != hint:
 		screen.icon(toggle, "Pause" if running else "Start", hint)
-	var progress := clampf((env.x - Sim.SPAWN) / (Sim.GOAL - Sim.SPAWN), 0, 1)
+	var progress := clampf((env.x - Sim.SPAWN) / (env.goal - Sim.SPAWN), 0, 1)
 	percent.text = "%d%%" % (progress * 100)
 	var journey_secs := 0.0
 	if running and env.steps:
@@ -823,7 +826,7 @@ func _refresh() -> void:
 			graph.hide()
 			detail.text = tr(state) + " · " + identity.text
 			var scores := _scores(env.steps, env.total)
-			scores.append_array(["%.1f" % env.furthest, "%d / %d" % [env.gaps, Sim.GROUND.size() - 1], "%.1f" % maxf(0, Sim.GOAL - env.x)])
+			scores.append_array(["%.1f" % env.furthest, "%d / %d" % [env.gaps, env.ground.size() - 1], "%.1f" % maxf(0, env.goal - env.x)])
 			for i in metrics.size():
 				metrics[i].text = scores[i]
 			live[0].text = percent.text
@@ -834,6 +837,18 @@ func _refresh() -> void:
 				live[i + 2].text = recorded[i] if best else tr("Unavailable")
 	if env.is_terminal() and not dialog_name and not _fall_death_pending():
 		_result()
+
+
+func _respawn() -> void:
+	env.respawn(forest.checkpoints.spawn)
+	controls.clear()
+	_reset_pads()
+	_input_hold = false
+	_hold_index = -1
+	_hold_key = -1
+	forest.restore_story(env)
+	running = true
+	_audio()
 
 
 func is_ravine_death() -> bool:
@@ -873,6 +888,10 @@ func _physics_process(_delta: float) -> void:
 		_hold_key = -1
 	for i in range(speed if watching else 1):
 		env.step(policy.choose(env.observe()) if watching else (0 if _input_hold else controls.action()))
+		if not watching and forest.checkpoints.advance(env):
+			notice.text = tr("Checkpoint Activated")
+			_start_notice_hint()
+			_play_chime()
 		if env.is_terminal():
 			running = false
 			tab = ""

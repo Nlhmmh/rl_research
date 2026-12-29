@@ -1,6 +1,6 @@
 class_name TerrainRenderer
 extends Node2D
-## Builds playable terrain from Sim.GROUND (presentation only).
+## Builds playable terrain from the selected layout (presentation only).
 ## Complete-platform architecture: exactly one primary Sprite2D per ground
 ## segment, using the fully-composed artwork in assets/terrain/platform-0*.png
 ## (grass, soil, rock, roots, moss and cliff silhouette already painted in).
@@ -12,7 +12,7 @@ extends Node2D
 ##   scale = (seg_end - seg_start) / (surface_right_px - surface_left_px)
 ## using walkable-surface anchors measured from the alpha channel (see
 ## PLATFORMS below), then positioned so the surface line lands exactly on
-## Sim.FLOOR_Y and the surface endpoints land on the segment ends:
+## the segment elevation and the surface endpoints land on the segment ends:
 ##   position = (seg_start - surface_left_px * scale,
 ##               FLOOR_Y    - surface_y_px    * scale)
 ## Attach in World/platform/screen units of the parent ($Platforms); no
@@ -56,18 +56,22 @@ const PLATFORMS := [
 	},
 ]
 
+const STORY_ART := [0, 2, 3, 1, 0, 2, 3, 1, 2, 0, 1, 3, 2, 1, 0, 2, 3]
+
 var _debug := false
 var _anchors: Array = []  # per-segment dictionaries kept for debug drawing
 
-static func build(parent_platforms: Node, _parent_decor: Node, _layers: Dictionary = {}) -> TerrainRenderer:
+static func build(parent_platforms: Node, _parent_decor: Node, layout: Sim = Sim.new()) -> TerrainRenderer:
 	# _parent_decor is accepted for call-site compatibility (forest.gd) but no
 	# longer used: terrain decor layers are retired with the modular renderer.
 	var t := TerrainRenderer.new()
 	t.name = "Terrain"
-	t._debug = OS.has_feature("editor") or OS.get_environment("ZAWGYI_TERRAIN_DEBUG") == "1"
-	for i in Sim.GROUND.size():
-		var seg: Array = Sim.GROUND[i]
-		var meta: Dictionary = PLATFORMS[i]
+	t._debug = OS.get_environment("ZAWGYI_TERRAIN_DEBUG") == "1"
+	for i in layout.ground.size():
+		var seg: Array = layout.ground[i]
+		var art: int = i if layout.level == Sim.CLASSIC else STORY_ART[i]
+		var meta: Dictionary = PLATFORMS[art]
+		var surface_level := layout.surface(i)
 		var tex: Texture2D = meta["texture"]
 		var x0 := float(seg[0])
 		var x1 := float(seg[1])
@@ -77,7 +81,7 @@ static func build(parent_platforms: Node, _parent_decor: Node, _layers: Dictiona
 		var uniform_scale := (x1 - x0) / (surface_right - surface_left)
 		var holder := Node2D.new()
 		holder.name = "Platform%02d" % (i + 1)
-		holder.position = Vector2(x0 - surface_left * uniform_scale, Sim.FLOOR_Y - surface_y * uniform_scale)
+		holder.position = Vector2(x0 - surface_left * uniform_scale, surface_level - surface_y * uniform_scale)
 		holder.z_index = 2
 		var sprite := Sprite2D.new()
 		sprite.name = "TerrainSprite"
@@ -88,12 +92,14 @@ static func build(parent_platforms: Node, _parent_decor: Node, _layers: Dictiona
 		holder.add_child(sprite)
 		parent_platforms.add_child(holder)
 		t._anchors.append({
-			"index": i, "x0": x0, "x1": x1, "y": Sim.FLOOR_Y,
+			"index": i, "x0": x0, "x1": x1, "y": surface_level,
 			"holder_pos": holder.position, "scale": uniform_scale,
 			"tex_size": tex.get_size(),
 			"surface_left_px": surface_left, "surface_right_px": surface_right,
 			"surface_y_px": surface_y,
 		})
+	t.z_index = 6
+	parent_platforms.add_child(t)
 	return t
 
 func apply_quality(_new_tier: int, _is_reduced: bool) -> void:

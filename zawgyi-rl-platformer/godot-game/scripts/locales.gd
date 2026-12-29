@@ -3,6 +3,7 @@ extends RefCounted
 static var installed := false
 
 const MY := {
+	"Checkpoint Activated": "ပြန်စမှတ် အသက်ဝင်ပြီ",
 	"Tay Yi": "တေးရီ",
 	"Zawgyi": "ဇော်ဂျီ",
 	"Continue": "ဆက်ရန်",

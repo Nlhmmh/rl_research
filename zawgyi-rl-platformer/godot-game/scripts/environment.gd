@@ -6,6 +6,29 @@ const FLOOR_Y := 420.0
 const SPAWN := 80.0
 const GOAL := 1470.0
 const GROUND := [[0, 280], [345, 650], [715, 1050], [1125, 1550]]
+const CLASSIC := "forest_classic"
+const STORY := "forest_story"
+# Inclusive left/right bounds and feet Y. Trial starts share the preceding rest.
+const STORY_GROUND := [
+	[0, 560, 420],
+	[615, 1060, 420],
+	[1122, 1647, 420],
+	[1717, 2109, 404],
+	[2189, 2544, 420],
+	[2629, 3047, 397],
+	[3139, 3719, 410],
+	[3807, 4137, 380],
+	[4230, 4520, 350],
+	[4624, 5012, 374],
+	[5108, 5418, 345],
+	[5525, 6100, 377],
+	[6212, 6487, 409],
+	[6585, 6937, 374],
+	[7052, 7320, 398],
+	[7425, 7730, 370],
+	[7848, 8568, 405],
+]
+const STORY_GOAL := 8410.0
 const DT := 1.0 / 60
 const GAP_SCALE := 300.0
 const VERTICAL_SCALE := 450.0
@@ -36,6 +59,26 @@ var total := 0.0
 var timed := true
 
 
+var level := CLASSIC
+var ground := GROUND
+var world_width := WIDTH
+var goal := GOAL
+
+
+func _init(layout: String = CLASSIC) -> void:
+	assert(layout in [CLASSIC, STORY])
+	if layout == STORY:
+		level = STORY
+		ground = STORY_GROUND
+		world_width = ground.back()[1]
+		goal = STORY_GOAL
+		timed = false
+
+
+func surface(index: int) -> float:
+	return ground[index][2] if level == STORY else FLOOR_Y
+
+
 func reset(_seed: int = 0) -> void:
 	x = SPAWN
 	y = FLOOR_Y
@@ -48,6 +91,18 @@ func reset(_seed: int = 0) -> void:
 	gaps = 0
 	reward = 0
 	total = 0
+
+
+# Keep elapsed steps and reward high-water marks across human retries.
+func respawn(feet: Vector2) -> void:
+	assert(level == STORY and reason == "Fall")
+	x = feet.x
+	y = feet.y
+	vx = 0
+	vy = 0
+	grounded = true
+	reason = ""
+	reward = 0
 
 
 func is_terminal() -> bool:
@@ -63,14 +118,16 @@ func step(action: int) -> void:
 	var walking := grounded
 	vx = [0, -1, 1][action % 3] * SPEED
 	vy = -390.0 if grounded and action >= 3 else vy + 900 * DT
-	x = clampf(x + vx * DT, 0, WIDTH)
+	x = clampf(x + vx * DT, 0, world_width)
 	y += vy * DT
 	grounded = false
-	if vy >= 0 and old_y <= FLOOR_Y and y >= FLOOR_Y:
-		for segment: Array in GROUND:
-			if x >= segment[0] and x <= segment[1]:
+	if vy >= 0:
+		for i in ground.size():
+			var segment: Array = ground[i]
+			var floor_y := surface(i)
+			if old_y <= floor_y and y >= floor_y and x >= segment[0] and x <= segment[1]:
 				grounded = true
-				y = FLOOR_Y
+				y = floor_y
 				vy = 0
 				break
 	steps += 1
@@ -80,10 +137,10 @@ func step(action: int) -> void:
 	furthest = maxf(x, furthest)
 	if walking and vy < 0:
 		reward -= 0.5
-	while grounded and gaps + 1 < GROUND.size() and x >= GROUND[gaps + 1][0] + 8:
+	while grounded and gaps + 1 < ground.size() and x >= ground[gaps + 1][0] + 8:
 		gaps += 1
 		reward += 4
-	if grounded and x >= GOAL:
+	if grounded and x >= goal:
 		reason = "Goal"
 	elif y > HEIGHT + 50:
 		reason = "Fall"
@@ -97,20 +154,20 @@ func step(action: int) -> void:
 func observe() -> Array:
 	var distance := GAP_SCALE
 	var width := 0.0
-	for i in range(1, GROUND.size()):
-		if GROUND[i][0] >= x:
-			distance = GROUND[i - 1][1] - x
-			width = GROUND[i][0] - GROUND[i - 1][1]
+	for i in range(1, ground.size()):
+		if ground[i][0] >= x:
+			distance = ground[i - 1][1] - x
+			width = ground[i][0] - ground[i - 1][1]
 			break
 	return [
-		x / WIDTH,
+		x / world_width,
 		clampf(distance / GAP_SCALE, -1, 1),
 		width / 100,
 		clampf((FLOOR_Y - y) / 220, -1, 1),
 		vx / SPEED,
 		clampf(vy / VERTICAL_SCALE, -1, 1),
 		int(grounded),
-		maxf(0, (GOAL - x) / WIDTH)
+		maxf(0, (goal - x) / world_width)
 	]
 
 

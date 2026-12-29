@@ -17,6 +17,7 @@ func _ready() -> void:
 	var parallax := Parallax2D.new()
 	parallax.name = "Foreground"
 	parallax.scroll_scale = Vector2(1.12, 1.0)
+	parallax.repeat_size.x = Sim.WIDTH * 3.0
 	parallax.z_index = 20
 	add_child(parallax)
 	var tex_w := FERNS.get_size().x
