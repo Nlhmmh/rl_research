@@ -11,6 +11,7 @@ const Menu = preload("res://scripts/menu.gd")
 const FONT = Fantasy.FONT
 const LEVEL_CONTENT_OFFSET := Vector2(20, 20) - Fantasy.SAFE_MARGIN
 const ChapterIntro = preload("res://scripts/chapter_intro.gd")
+var story: Control
 var settings_path := "user://settings.cfg"
 var settings := ConfigFile.new()
 var controls := preload("res://scripts/controls.gd").new()
@@ -118,7 +119,9 @@ func _sync_web_loading_preferences() -> void:
 
 func _audio() -> void:
 	$Music.volume_db = _music_db()
-	if not intro_done:
+	if story:
+		story.process_mode = PROCESS_MODE_DISABLED if suspended else PROCESS_MODE_INHERIT
+	if not intro_done or (story and _music_dipped):
 		$Music.volume_db = _music_db() - 7.0
 	if not forest and is_instance_valid(music):
 		var on: bool = settings.get_value("game", "music", true)
@@ -265,7 +268,7 @@ func menu() -> void:
 	policy = Policy.new()
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	var landing := Menu.new()
-	landing.build(screen, hud, play, _music, language, _language_name(), _settings)
+	landing.build(screen, hud, _menu_play, _music, language, _language_name(), _settings)
 	music = landing.music
 	_audio()
 
@@ -298,6 +301,32 @@ func _music() -> void:
 	_audio()
 	if dialog_name == "Settings":
 		_settings()
+
+
+func _menu_play(ai: bool) -> void:
+	# Temporarily ignore opening_seen on every human menu launch.
+	if ai or DisplayServer.get_name() == "headless":
+		play(ai)
+	else:
+		_show_story()
+
+
+func _show_story() -> void:
+	_clear_screen()
+	story = load("res://scripts/story_player.gd").new()
+	story.start(screen, load("res://scripts/opening_story.gd").SHOTS, settings.get_value("game", "effects", 1.0))
+	if screen.reduced:
+		story.closing.connect(_restore_music.bind(true))
+	story.finished.connect(_story_finished, CONNECT_ONE_SHOT)
+	_dip_music()
+
+
+func _story_finished() -> void:
+	_save("opening_seen", true)
+	play(false)
+	story.reveal($UI)
+	story = null
+	_input_hold = not _inputs_released()
 
 
 func play(ai: bool) -> void:
@@ -848,6 +877,10 @@ func _physics_process(_delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if suspended:
 		return
+	if story:
+		story.handle(event)
+		get_viewport().set_input_as_handled()
+		return
 	if _input_hold and _swallow_held_input(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -960,6 +993,9 @@ func _back() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and story:
+		story.finish()
+		return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_back()
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
@@ -1123,7 +1159,7 @@ func _begin_intro() -> void:
 		forest.call("set_intro_active", true)
 	var node := ChapterIntro.new()
 	var numeral := "၁" if TranslationServer.get_locale().begins_with("my") else "I"
-	node.setup(screen, numeral, tr("CHAPTER I"), tr("Himavanta Forest"), tr("The beginning of an ancient journey"), tr("Press any key or tap to skip"))
+	node.setup(screen, numeral, tr("CHAPTER I"), tr("Himavanta Forest"), tr("The Awakening"), tr("Press any key or tap to skip"))
 	node.reduced_motion = screen.reduced
 	intro = node
 	node.entrance.connect(forest.walk_in)
@@ -1176,7 +1212,8 @@ func _cancel_intro() -> void:
 	if chime_tween and chime_tween.is_valid():
 		chime_tween.kill()
 	chime_tween = null
-	_restore_music(false)
+	if not story or screen.reduced:
+		_restore_music(false)
 	if is_instance_valid(intro):
 		intro.cancel()
 		intro.queue_free()
@@ -1335,6 +1372,8 @@ func _resize_modal() -> void:
 
 func _settings() -> void:
 	var body := _dialog("Settings", 406)
+	if not forest and DisplayServer.get_name() != "headless":
+		screen.button(body, "Replay Story", _show_story)
 	_section(body, "Audio")
 	_slider(body, "volume", "Music")
 	_slider(body, "effects", "Sound")

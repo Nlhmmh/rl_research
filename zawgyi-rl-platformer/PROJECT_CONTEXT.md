@@ -178,7 +178,8 @@ flowchart TD
     E --> F
     F --> G["main.gd _ready: locales, user://settings.cfg,<br/>music loop (unless headless), menu()"]
     G --> H["Menu"]
-    H -->|"Play Game"| I["play(false) — Human HUD"]
+    H -->|"Play Game or Replay Story"| S["Opening story §11.6"]
+    S -->|"Finish or skip"| I["play(false) — Human HUD"]
     H -->|"Watch AI"| J["play(true) — spectator dock"]
     I --> K{'"want_intro = start ∧ ¬reduced ∧ ¬headless"'}
     K -->|"Yes"| L["Chapter intro §11.6<br/>no sim steps; hero walk-in"]
@@ -353,6 +354,7 @@ over `scenes/main.tscn` with `fantasy.gd` helpers.
 | Key | Default |
 | --- | --- |
 | `language` | `"en"` (`en`/`my`, persisted, menu rebuilt or settings refreshed) |
+| `opening_seen` | false until the opening finishes or is skipped |
 | `reduced` | false (reduced motion: see each presentation system) |
 | `music` | true; `volume` 1.0; `effects` 1.0 (sliders; music base −12dB) |
 | `touch` | touchscreen/mobile detected |
@@ -575,7 +577,22 @@ Waterfalls: `FALLS=[(148,378),(1290,278)]` measured on `forest-near.png` at
 puff at y+62, 8 splash sparks at y+64. `forest.gd` `FALLS_X=[148.0,1290.0]`
 drives proximity audio.
 
-### 11.6 Chapter intro cinematic (`chapter_intro.gd`, 447 lines)
+### 11.6 Opening story and chapter intro
+
+Each **Play Game** selection and **Settings → Replay Story** load
+`scripts/story_player.gd` and the Chapter I sequence in `scripts/opening_story.gd`.
+The four JPEGs in `assets/cinematics/chapter-01/` play for 6, 7, 7 and 6 seconds.
+The player holds the outgoing illustration only during a crossfade. Reduced
+motion keeps caption fades and cuts decorative motion. The menu music dips
+through the story and the discovery uses the existing sparkle effect.
+
+The story runs before forest creation with simulation stopped. Completion
+and skip save `opening_seen` and enter human play. The menu currently ignores
+this flag so the story plays every time. Restart, Watch AI and
+headless runs bypass the story. The existing chapter intro has its own
+eligibility rules below.
+
+#### Chapter intro (`chapter_intro.gd`, 447 lines)
 
 Full-rect presentation overlay: dim + radial vignette, letterbox bars
 (4.5% of height), golden diamond emblem with chapter numeral, chapter
@@ -598,7 +615,7 @@ the held input until release so the skip press cannot move/jump.
 Host wiring (`main.gd`): plays on Human entry, Human restart, and Watch
 restart (`want_intro = start ∧ ¬reduced ∧ ¬headless`); never on policy
 select, menu, reduced motion, or headless. Numeral `"၁"`/`"I"`, texts
-`CHAPTER I` / `Himavanta Forest` / `The beginning of an ancient journey` /
+`CHAPTER I` / `Himavanta Forest` / `The Awakening` /
 `Press any key or tap to skip`. Music dips −7dB (0.35s, restored 0.45s);
 `VictorySparkle` chime at 0.45s (see §18 #2); HUD hidden, then faded in;
 level-enter animation and deferred notice follow.

@@ -55,6 +55,11 @@ export GODOT=godot  # When Godot 4.8 is on PATH
 "$GODOT" --path godot-game
 ```
 
+- **Opening story** plays every time you select **Play Game**. Tap, click or press
+  Space, Enter or Right to advance. **Skip Story** or Escape ends the story.
+  Watching or skipping saves progress. **Main menu → Settings → Replay Story**
+  plays it again and starts a human game. Reduced motion keeps the narration
+  over still illustrations and skips the chapter walk-in.
 - **Play Game** uses A/D or arrows to move and W, Up or Space to jump.
   Hold a direction while jumping. Touch controls appear on touch devices and Web.
   P or Escape pauses and resumes. R restarts.
