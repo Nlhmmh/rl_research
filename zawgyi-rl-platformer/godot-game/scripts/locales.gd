@@ -1,5 +1,7 @@
 extends RefCounted
 
+static var installed := false
+
 const MY := {
 	"Training history": "လေ့ကျင့်မှုမှတ်တမ်း",
 	"AI Inspector": "AI အသေးစိတ်",
@@ -20,6 +22,8 @@ const MY := {
 	"Time ran out.": "အချိန်ကုန်သွားပါပြီ။",
 	"Game menu": "ဂိမ်းမီနူး",
 	"Journey begins": "ခရီးစပါပြီ",
+	"Entering Himavanta Forest…": "ဟိမဝန္တာတောသို့ ဝင်ရောက်နေသည်…",
+	"Unable to load Zawgyi.": "ဇော်ဂျီဂိမ်းကို ဖွင့်၍မရပါ။",
 	"ZAWGYI": "ဇော်ဂျီ",
 	"Quest for the Philosopher's Stone": "ဓာတ်လုံးရှာဖွေခန်း",
 	"Settings": "ဆက်တင်များ",
@@ -143,6 +147,9 @@ const MY := {
 
 
 static func install() -> void:
+	if installed:
+		return
+	installed = true
 	var translation := Translation.new()
 	translation.locale = "my"
 	for key: String in MY:

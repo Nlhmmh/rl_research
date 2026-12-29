@@ -55,12 +55,17 @@ func _init() -> void:
 
 func setup(key: String, visible_diameter: float, hit_diameter: float) -> void:
 	glyph = key
-	_visible_diameter = visible_diameter
-	custom_minimum_size = Vector2(hit_diameter, hit_diameter)
+	set_diameters(visible_diameter, hit_diameter)
 	set_meta("pad_key", key)
 	tooltip_text = tr({"move_left": "Jump left", "move_right": "Jump right", "leap": "Jump"}[key])
 	accessibility_name = tooltip_text
 	resized.connect(queue_redraw)
+
+
+func set_diameters(visible_diameter: float, hit_diameter: float) -> void:
+	_visible_diameter = visible_diameter
+	custom_minimum_size = Vector2.ONE * hit_diameter
+	queue_redraw()
 
 
 func _is_jump() -> bool:

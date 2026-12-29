@@ -79,12 +79,22 @@ func _ready() -> void:
 
 func layout() -> void:
 	var area := Rect2(Vector2.ZERO, size)
-	if DisplayServer.is_touchscreen_available():
+	if OS.has_feature("web"):
+		var browser := JavaScriptBridge.get_interface("window")
+		if browser and browser.zawgyiSafeInsets != null:
+			var insets: JavaScriptObject = browser.zawgyiSafeInsets()
+			# Browser insets are CSS pixels. Map them to the stretched UI size.
+			var scale_to_ui := size / Vector2(maxf(1, insets.width), maxf(1, insets.height))
+			area.position = Vector2(insets.left, insets.top) * scale_to_ui
+			area.size -= area.position + Vector2(insets.right, insets.bottom) * scale_to_ui
+	elif DisplayServer.is_touchscreen_available():
 		var bounds := Rect2(DisplayServer.get_display_safe_area())
 		if bounds.has_area():
-			area = area.intersection(get_viewport().get_screen_transform().affine_inverse() * bounds)
+			var intersection := area.intersection(get_viewport().get_screen_transform().affine_inverse() * bounds)
+			if intersection.has_area():
+				area = intersection
 	safe.position = area.position + SAFE_MARGIN
-	safe.size = area.size - SAFE_MARGIN * 2.0
+	safe.size = (area.size - SAFE_MARGIN * 2.0).max(Vector2.ZERO)
 
 
 func box(fill: Color, edge := EDGE, pad := GAP, radius := 5) -> StyleBoxFlat:

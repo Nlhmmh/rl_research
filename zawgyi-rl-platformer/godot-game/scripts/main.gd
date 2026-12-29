@@ -85,6 +85,8 @@ var _input_hold := false
 var _hold_index := -1
 var _hold_key := -1
 var rotate_hint: Control
+var rotate_icon: Control
+var rotate_motion: Tween
 
 
 func _ready() -> void:
@@ -92,6 +94,7 @@ func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	settings.load(settings_path)
 	TranslationServer.set_locale(settings.get_value("game", "language", "en"))
+	_sync_web_loading_preferences()
 	$Music.stream.loop = true
 	if DisplayServer.get_name() != "headless":
 		$Music.play()
@@ -102,6 +105,16 @@ func _save(key: String, value: Variant) -> void:
 	settings.set_value("game", key, value)
 	if settings.save(settings_path) != OK:
 		push_warning("Cannot save settings")
+	if key == "language" or key == "reduced":
+		_sync_web_loading_preferences()
+
+
+func _sync_web_loading_preferences() -> void:
+	if not OS.has_feature("web"):
+		return
+	var browser := JavaScriptBridge.get_interface("window")
+	if browser and browser.zawgyiDisplayPreferences != null:
+		browser.zawgyiDisplayPreferences(TranslationServer.get_locale(), bool(settings.get_value("game", "reduced", false)))
 
 
 func _audio() -> void:
@@ -162,9 +175,13 @@ func _clear_screen() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.pin(screen.safe, hud, Control.PRESET_FULL_RECT)
 	screen.safe.resized.connect(_resize_modal)
-	if not get_viewport().size_changed.is_connected(_update_rotate_hint):
-		get_viewport().size_changed.connect(_update_rotate_hint)
-	rotate_hint = _make_rotate_hint()
+	if rotate_motion:
+		rotate_motion.kill()
+		rotate_motion = null
+	rotate_hint = null
+	rotate_icon = null
+	if OS.has_feature("mobile") and not OS.has_feature("web"):
+		_make_rotate_hint()
 	modal = null
 	dialog_name = ""
 	tab = ""
@@ -173,40 +190,67 @@ func _clear_screen() -> void:
 	level_backdrop_node = null
 	level_divider = null
 	level_emblem_node = null
-	rotate_hint = null
 	tabs.clear()
 	collapsed = false
 	screen.appear(screen, 0.0, 0.28)
 
 
-func _make_rotate_hint() -> Control:
-	var root := Control.new()
-	root.name = "RotateHint"
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.visible = false
+func _make_rotate_hint() -> void:
 	var dim := ColorRect.new()
-	dim.color = Fantasy.DARK
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.name = "RotateHint"
+	dim.color = Color("0c211bf2")
+	dim.z_index = 100
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(dim)
-	var column := screen.stack(root, false, 10)
-	screen.pin(root, column, Control.PRESET_CENTER)
+	screen.pin(screen, dim, Control.PRESET_FULL_RECT)
+	rotate_hint = dim
+
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dim.add_child(center)
+	var column := screen.stack(center, false, 12)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.label(column, tr("Rotate your device"), 24, Fantasy.GOLD)
-	screen.label(column, tr("Please rotate your device to landscape to play."), 15, Fantasy.IVORY, true)
-	hud.add_child(root)
-	root.move_to_front()
-	_update_rotate_hint()
-	return root
+	var icon_slot := CenterContainer.new()
+	icon_slot.custom_minimum_size.y = 76
+	icon_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(icon_slot)
+	rotate_icon = Control.new()
+	rotate_icon.custom_minimum_size = Vector2(64, 64)
+	rotate_icon.pivot_offset = Vector2(32, 32)
+	rotate_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_slot.add_child(rotate_icon)
+	var icon := rotate_icon
+	icon.draw.connect(func() -> void:
+		icon.draw_rect(Rect2(23, 14, 18, 36), Fantasy.IVORY, false, 2.0)
+		icon.draw_line(Vector2(29, 45), Vector2(35, 45), Fantasy.IVORY, 1.5, true)
+		icon.draw_arc(Vector2(32, 32), 29, PI, TAU - 0.22, 32, Fantasy.GOLD, 2.0, true)
+		icon.draw_polyline(PackedVector2Array([
+			Vector2(55, 21), Vector2(60, 26), Vector2(63, 19),
+		]), Fantasy.GOLD, 2.0, true)
+	)
+	screen.label(column, "Rotate your device", 25, Fantasy.GOLD, true)
+	screen.label(column, "Please rotate your device to landscape to play.", 17, Fantasy.IVORY, true)
+	var fit := func() -> void:
+		center.position = screen.safe.position
+		center.size = screen.safe.size
+		column.custom_minimum_size.x = minf(400, screen.safe.size.x)
+		_update_rotate_hint()
+	screen.safe.item_rect_changed.connect(fit)
+	fit.call()
 
 
 func _update_rotate_hint() -> void:
-	if not rotate_hint:
+	if not is_instance_valid(rotate_hint):
 		return
-	var size := get_viewport_rect().size
-	var portrait := size.x > 0.0 and size.y > size.x
-	rotate_hint.visible = bool(rotate_hint.get_meta("active", false)) and portrait and forest != null and not watching
+	var viewport_size := get_viewport_rect().size
+	rotate_hint.visible = viewport_size.y > viewport_size.x
+	if rotate_motion:
+		rotate_motion.kill()
+		rotate_motion = null
+	rotate_icon.rotation = 0
+	if rotate_hint.visible and not screen.reduced:
+		rotate_motion = create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+		rotate_motion.tween_property(rotate_icon, "rotation", PI / 2.0, 0.55).set_delay(0.45)
+		rotate_motion.tween_property(rotate_icon, "rotation", 0.0, 0.55).set_delay(0.7)
 
 
 func _group(preset: Control.LayoutPreset, horizontal := true, gap := Fantasy.GAP) -> BoxContainer:
@@ -216,8 +260,6 @@ func _group(preset: Control.LayoutPreset, horizontal := true, gap := Fantasy.GAP
 
 
 func menu() -> void:
-	if rotate_hint:
-		rotate_hint.set_meta("active", false)
 	_clear_screen()
 	watching = false
 	catalog = Catalog.new()
@@ -263,9 +305,6 @@ func play(ai: bool) -> void:
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	_clear_screen()
 	watching = ai
-	if rotate_hint:
-		rotate_hint.set_meta("active", not ai)
-	_update_rotate_hint()
 	env.timed = ai
 	forest = Forest.instantiate()
 	add_child(forest)
@@ -358,14 +397,6 @@ func _touch() -> void:
 	var mobile := DisplayServer.is_touchscreen_available() or OS.has_feature("mobile")
 	if not settings.get_value("game", "touch", mobile):
 		return
-	# Visible discs stay in the 102/126 design range (1.5x), scaled gently
-	# with safe-area height; the hit rect is a separate, larger target centred
-	# on each disc (see TouchPad.setup) so thumbs have room to land.
-	var scale := clampf(screen.safe.size.y / 540.0, 1.0, 1.35)
-	var pad_px := 102.0 * scale
-	var jump_px := 126.0 * scale
-	var hit_px := pad_px + 12.0 * scale
-	var jump_hit_px := jump_px + 12.0 * scale
 	var pads := Control.new()
 	pads.name = "Pads"
 	# Full-screen overlay added after the toolbar: keep it click-through so
@@ -374,16 +405,13 @@ func _touch() -> void:
 	screen.pin(hud, pads, Control.PRESET_FULL_RECT)
 	var left := HBoxContainer.new()
 	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Hit rect grows 6px per side beyond each disc, so a 2px hit gap
-	# leaves a 14px gap between the visible discs.
-	left.add_theme_constant_override("separation", 2.0 * scale)
 	# hud already sits inside screen.safe; bottom/edge margins come from there.
 	screen.pin(pads, left, Control.PRESET_BOTTOM_LEFT)
+	var touch_pads: Array[TouchPad] = []
 	for key: String in ["move_left", "move_right", "leap"]:
 		var pad := TouchPad.new()
-		var visible := jump_px if key == "leap" else pad_px
-		var hit := jump_hit_px if key == "leap" else hit_px
-		pad.setup(key, visible, hit)
+		var diameter := 126.0 if key == "leap" else 102.0
+		pad.setup(key, diameter, diameter + 12.0)
 		pad.reduced_motion = screen.reduced
 		if key == "leap":
 			pad.breathe_on = not screen.reduced
@@ -392,6 +420,18 @@ func _touch() -> void:
 		else:
 			left.add_child(pad)
 		controls.regions[key] = pad
+		touch_pads.append(pad)
+	var arrange := func() -> void:
+		var scale := clampf(pads.size.y / 540.0, 1.0, 1.35)
+		# The hit rectangle extends six design pixels past each side of the disc.
+		left.add_theme_constant_override("separation", roundi(2.0 * scale))
+		for pad: TouchPad in touch_pads:
+			var diameter := 126.0 if pad.glyph == "leap" else 102.0
+			pad.set_diameters(diameter * scale, (diameter + 12.0) * scale)
+			if pad.glyph == "leap":
+				pad.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	pads.resized.connect(arrange)
+	arrange.call()
 
 
 func _spectator() -> void:
@@ -1319,8 +1359,8 @@ func _settings() -> void:
 	_quality_row(body)
 	_switch(body, "touch", "Touch controls", DisplayServer.is_touchscreen_available() or OS.has_feature("mobile"))
 	_switch(body, "reduced", "Reduced motion", false)
-	if not OS.has_feature("mobile") and not OS.has_feature("web") and DisplayServer.get_name() != "headless":
-		_switch(body, "fullscreen", "Fullscreen", get_window().mode == Window.MODE_FULLSCREEN)
+	if OS.has_feature("web") or (not OS.has_feature("mobile") and DisplayServer.get_name() != "headless"):
+		_switch(body, "fullscreen", "Fullscreen", _fullscreen_active())
 
 
 func _section(parent: Control, title: String) -> void:
@@ -1391,34 +1431,66 @@ func _switch(parent: Control, key: String, title: String, fallback: bool) -> voi
 		screen.motion(thumb, "switch", "position:x", 29.0 if on else 3.0, Fantasy.QUICK)
 	thumb.position.x = 29 if item.button_pressed else 3
 	paint.call(item.button_pressed)
+	if key == "fullscreen":
+		_bind_fullscreen_switch(item, paint)
+		return
 	item.toggled.connect(func(on: bool) -> void:
-		if key == "fullscreen":
-			_fullscreen()
-		else:
-			_save(key, on)
-			if key == "reduced":
-				screen.reduced = on
-				if meter:
-					meter.call("begin_idle", on)
-				if level_emblem_node:
-					level_emblem_node.call("begin_breathe", on)
-				if level_divider:
-					level_divider.call("reveal_anim", on)
-				if forest:
-					forest.call("apply_effects", _effects_tier(), on)
-				if not forest:
-					menu()
-					_settings()
-					return
-			elif forest and not watching:
-				_touch()
+		_save(key, on)
+		if key == "reduced":
+			screen.reduced = on
+			_update_rotate_hint()
+			if meter:
+				meter.call("begin_idle", on)
+			if level_emblem_node:
+				level_emblem_node.call("begin_breathe", on)
+			if level_divider:
+				level_divider.call("reveal_anim", on)
+			if forest:
+				forest.call("apply_effects", _effects_tier(), on)
+			if not forest:
+				menu()
+				_settings()
+				return
+		elif forest and not watching:
+			_touch()
 		paint.call(on)
 	)
 
 
-func _fullscreen() -> void:
-	var active := get_window().mode == Window.MODE_FULLSCREEN
-	get_window().mode = Window.MODE_WINDOWED if active else Window.MODE_FULLSCREEN
+func _fullscreen_active() -> bool:
+	if OS.has_feature("web"):
+		var browser := JavaScriptBridge.get_interface("window")
+		return browser != null and browser.zawgyiFullscreenActive != null and bool(browser.zawgyiFullscreenActive())
+	return get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+
+
+func _bind_fullscreen_switch(item: Button, paint: Callable) -> void:
+	var sync := func() -> void:
+		var active := _fullscreen_active()
+		item.set_pressed_no_signal(active)
+		paint.call(active)
+	if OS.has_feature("web"):
+		var browser := JavaScriptBridge.get_interface("window")
+		if browser == null or browser.zawgyiCanFullscreen == null or not browser.zawgyiCanFullscreen():
+			item.disabled = true
+			return
+		var callback := JavaScriptBridge.create_callback(func(_args: Array) -> void: sync.call())
+		browser.addEventListener("zawgyi-fullscreen", callback)
+		item.tree_exiting.connect(func() -> void:
+			browser.removeEventListener("zawgyi-fullscreen", callback)
+		)
+		item.toggled.connect(func(on: bool) -> void:
+			sync.call()
+			browser.zawgyiSetFullscreen(on)
+		)
+	else:
+		var viewport := get_viewport()
+		viewport.size_changed.connect(sync)
+		item.tree_exiting.connect(func() -> void: viewport.size_changed.disconnect(sync))
+		item.toggled.connect(func(on: bool) -> void:
+			get_window().mode = Window.MODE_FULLSCREEN if on else Window.MODE_WINDOWED
+			sync.call()
+		)
 
 
 func _policies() -> void:
