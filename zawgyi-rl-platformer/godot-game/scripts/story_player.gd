@@ -134,6 +134,14 @@ func handle(event: InputEvent) -> void:
 			return
 		if event.keycode not in [KEY_SPACE, KEY_ENTER, KEY_RIGHT]:
 			return
+	elif event is InputEventJoypadButton:
+		if not event.pressed:
+			return
+		if event.button_index == JOY_BUTTON_B:
+			finish()
+			return
+		if event.button_index != JOY_BUTTON_A:
+			return
 	elif event is InputEventScreenTouch or event is InputEventMouseButton:
 		if not event.pressed or (event is InputEventMouseButton and event.button_index != MOUSE_BUTTON_LEFT):
 			return

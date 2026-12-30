@@ -10,7 +10,7 @@ const Dialogue = preload("res://scripts/dialogue.gd")
 const Awakening = preload("res://scripts/awakening.gd")
 # Opening and entrance arch use world x. Later triggers are offsets from shrine centres.
 const VISITS := [
-	{"trigger": 0, "perch": 94, "from": 1, "rise": 188, "left": true, "exit": 1},
+	{"trigger": Sim.STORY_GROUND[2][0], "perch": 94, "from": 1, "rise": 188, "left": true, "exit": 1},
 	{"trigger": 1357, "perch": 88, "from": 1, "rise": 164, "left": true, "exit": 1},
 	{"trigger": 25, "perch": 91, "from": 1, "rise": 152, "left": true, "exit": 1},
 	{"trigger": 10, "perch": 88, "from": -1, "rise": 204, "left": true, "exit": 1},

@@ -13,6 +13,7 @@ const GAP := 8
 const QUICK := 0.11
 const FADE := 0.22
 var reduced := false
+var effects_tier := 1
 const SAFE_MARGIN := Vector2(14, 10)
 
 var safe := Control.new()
@@ -300,6 +301,18 @@ func appear(item: Control, delay := 0.0, duration := FADE) -> void:
 	motion(item, "fade", "modulate:a", 1.0, duration, delay)
 
 
+func float_in(item: Control, top: float) -> void:
+	appear(item, 0, 0.18)
+	item.offset_top = top + 6
+	motion(item, "slide", "offset_top", top, FADE)
+
+
+func gild(item: Control, delay := 0.0) -> void:
+	appear(item, delay)
+	item.self_modulate = Color("ffdd93")
+	motion(item, "gold", "self_modulate", Color.WHITE, 0.48, delay)
+
+
 func meter(parent: Control, width: float) -> ProgressBar:
 	var bar := ProgressBar.new()
 	bar.custom_minimum_size = Vector2(width, 5)
@@ -338,14 +351,15 @@ func jewel(parent: Control, texture: Texture2D, height: float, shine: bool) -> v
 			var pulse := halo.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
 			pulse.tween_property(halo, "modulate:a", 0.55, 1.6)
 			pulse.tween_property(halo, "modulate:a", 1.0, 1.6)
-		if not reduced:
+		if not reduced and effects_tier > 0 and DisplayServer.get_name() != "headless":
 			var dust := CPUParticles2D.new()
 			dust.amount = 9
 			dust.lifetime = 1.5
 			dust.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 			dust.emission_rect_extents = Vector2(height * 0.65, height * 0.3)
 			dust.gravity = Vector2(0, -10)
-			dust.color = GOLD
+			dust.color_initial_ramp = Gradient.new()
+			dust.color_initial_ramp.colors = PackedColorArray([SUCCESS, GOLD])
 			dust.scale_amount_min = 1
 			dust.scale_amount_max = 3
 			slot.add_child(dust)
@@ -356,6 +370,7 @@ func jewel(parent: Control, texture: Texture2D, height: float, shine: bool) -> v
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pin(slot, art, PRESET_FULL_RECT)
 	if shine and not reduced:
+		gild(art, 0.08)
 		var drift := art.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
 		drift.tween_property(art, "position:y", -4.0, 1.9)
 		drift.tween_property(art, "position:y", 0.0, 1.9)

@@ -261,6 +261,8 @@ func cancel() -> void:
 
 
 func matches_skip(event: InputEvent) -> bool:
+	if event is InputEventJoypadButton:
+		return event.pressed and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_B]
 	if event is InputEventKey:
 		var key := event as InputEventKey
 		return key.pressed and not key.echo

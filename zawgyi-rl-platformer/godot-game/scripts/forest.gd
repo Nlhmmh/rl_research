@@ -142,6 +142,7 @@ var falls: AudioStreamPlayer2D
 var mix_rng := RandomNumberGenerator.new()
 var checkpoints: StoryForest
 var veil: ColorRect
+var return_fade: Tween
 const ImpactFeedbackController = preload("res://scripts/impact_feedback_controller.gd")
 var impact: ImpactFeedbackController
 var contact_delay := 0.0
@@ -462,24 +463,24 @@ func _build_fall_death_fx() -> void:
 	# Modeled on the existing hero_fx/ambience particle systems.
 	var trail := CPUParticles2D.new()
 	trail.name = "FallDeathTrail"
-	trail.amount = 10
+	trail.amount = 6
 	trail.lifetime = 0.5
 	trail.direction = Vector2(0.0, -1.0)
 	trail.spread = 10.0
 	trail.gravity = Vector2.ZERO
 	trail.initial_velocity_min = 0.0
 	trail.initial_velocity_max = 6.0
-	trail.scale_amount_min = 0.5
-	trail.scale_amount_max = 0.8
-	trail.texture = Tx.spark()
+	trail.scale_amount_min = 0.05
+	trail.scale_amount_max = 0.10
+	trail.texture = Tx.glow()
 	var ramp := Gradient.new()
 	ramp.offsets = PackedFloat32Array([0.0, 0.25, 0.75, 1.0])
 	# Golden warm highlights with occasional tiny amber particles.
 	var c0 := MAGIC
 	c0.a = 0.0
 	var c1 := MAGIC
-	c1.a = 0.9
-	var c2 := Color("FFB35C")
+	c1.a = 0.72
+	var c2 := Color("FFB35C66")
 	var c3 := MAGIC
 	c3.a = 0.0
 	ramp.colors = PackedColorArray([c0, c1, c2, c3])
@@ -527,6 +528,9 @@ func _begin_fall_death(env: Sim) -> void:
 	if _fall_death_active or (impact and _prev.get("reason") == "Fall"):
 		# Repeated death events must not restart the cinematic.
 		return
+	if return_fade and return_fade.is_valid():
+		return_fade.kill()
+		veil.color.a = 0
 	# Reduced motion keeps a single restrained contact cue.
 	if playback_speed != 1:
 		return
@@ -744,10 +748,12 @@ func restore_story(env: Sim) -> void:
 	_fall_death_trail.visible = false
 	_prev_gaps = env.gaps
 	_prev.steps = env.steps
+	_camera_snap_pending = true
 	render(env)
 	_set_loop_volumes(env.x)
 	if veil.color.a > 0:
-		veil.create_tween().tween_property(veil, "color:a", 0.0, 0.22)
+		return_fade = veil.create_tween().set_trans(Tween.TRANS_SINE)
+		return_fade.tween_property(veil, "color:a", 0.0, 0.12 if reduced_motion else 0.24)
 
 
 func render(env: Sim) -> void:

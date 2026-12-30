@@ -28,7 +28,6 @@ var visits_finished := 0
 var trials_enabled := false
 var banner_active: TrialBanner
 var encounter: Node
-var encounter_pending := false
 var dialogue_touches := {}
 var settings_path := "user://settings.cfg"
 var settings := ConfigFile.new()
@@ -63,7 +62,8 @@ var inspector_close: Button
 var graph: Control
 var selected := 0
 var collapsed := false
-var notice: Label
+var notice: Guide
+var slider_preview: AudioStreamPlayer
 var restore: Button
 var tabs := {}
 var last_total := 0.0
@@ -95,15 +95,9 @@ var intro: ChapterIntro
 var intro_done := true
 var intro_skip_requested := false
 enum Device { KEYS, PAD, TOUCH }
-var hint_device := Device.KEYS
-var moved := false
-var jumped := false
-var cast := false
-const LESSONS := [
-	["Move with A/D or arrows", "Move with the D-pad", "Hold a direction arrow"],
-	["Arcane Bolt · F", "Arcane Bolt · X / □", "Tap the staff"],
-	["Hold Space + Right", "Hold A / × + Right", "Hold Jump + Right"],
-]
+var hint_device := -1
+var hint_pad := -1
+const Guide = preload("res://scripts/field_guide.gd")
 const Atmosphere = preload("res://scripts/forest_atmosphere.gd")
 const MENU_TRACK = preload("res://assets/audio/zawgyi_himavanta_background_loop.mp3")
 const SCORE := [
@@ -159,6 +153,8 @@ func _sync_web_loading_preferences() -> void:
 
 
 func _audio() -> void:
+	if suspended and is_instance_valid(slider_preview):
+		slider_preview.stop()
 	if chime_tween and chime_tween.is_valid():
 		if suspended:
 			chime_tween.pause()
@@ -219,6 +215,7 @@ func _clear_screen() -> void:
 		screen.hide()
 		screen.queue_free()
 	screen = Fantasy.new()
+	screen.effects_tier = _effects_tier()
 	screen.reduced = settings.get_value("game", "reduced", false)
 	$UI.add_child(screen)
 	hud = Control.new()
@@ -455,10 +452,10 @@ func play(ai: bool, checkpoint := -1) -> void:
 		banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		level_group = banner
 		level_emblem_node = screen.level_emblem(banner)
-		var level_col := screen.stack(banner, false, 1)
+		var level_col := screen.stack(banner, false, 3)
 		level_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var level_kicker := screen.hud_text(level_col, "LEVEL 01", 11, Fantasy.GOLD_ANTIQUE, true, HORIZONTAL_ALIGNMENT_LEFT)
-		var level_name := screen.hud_text(level_col, "Himavanta Forest", 22, Fantasy.IVORY_WARM, true, HORIZONTAL_ALIGNMENT_LEFT)
+		var level_name := screen.hud_text(level_col, "Himavanta Forest", 19, Fantasy.IVORY_WARM, true, HORIZONTAL_ALIGNMENT_LEFT)
 		for item: Label in [level_kicker, level_name]:
 			item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			item.size_flags_horizontal = Control.SIZE_FILL
@@ -472,13 +469,23 @@ func play(ai: bool, checkpoint := -1) -> void:
 		banner.minimum_size_changed.connect(layout_backdrop)
 		layout_backdrop.call()
 		var journey_width := clampf(hud.size.x * 0.22 if hud.size.x > 0 else 208.0, 168.0, 248.0)
-		_progress(_group(Control.PRESET_CENTER_TOP, false, 2), journey_width, true)
+		var track := _group(Control.PRESET_CENTER_TOP, false, 4)
+		_progress(track, journey_width, true)
+		var owner_hud := hud
+		var emblem := level_emblem_node
+		var fit_hud := func() -> void:
+			var clearance := (owner_hud.size.x - track.size.x) * 0.5 - LEVEL_CONTENT_OFFSET.x
+			level_col.visible = clearance >= level_col.get_combined_minimum_size().x + emblem.size.x + 24
+		hud.resized.connect(fit_hud)
+		track.resized.connect(fit_hud)
+		fit_hud.call()
 		_begin_level_enter()
 		var tools := _group(Control.PRESET_TOP_RIGHT)
 		if debug_run:
 			screen.label(tools, "DEBUG", 15, Fantasy.GOLD)
 		toggle = screen.button(tools, "", pause, "Pause")
-		notice = screen.label(_group(Control.PRESET_CENTER_BOTTOM), "", 15)
+		notice = Guide.new()
+		notice.setup(screen, hud, track)
 		_touch()
 		_reset_episode(true, checkpoint)
 
@@ -492,7 +499,8 @@ func _progress(row: Control, width: float, vertical := false) -> void:
 	journey = meter
 	if vertical:
 		percent = screen.hud_text(row, "", 15, Fantasy.IVORY_WARM, true)
-		percent.custom_minimum_size = Vector2(width, 18)
+		percent.add_theme_constant_override("outline_size", 3)
+		percent.custom_minimum_size = Vector2(width, 21)
 		percent.size_flags_horizontal = Control.SIZE_FILL
 	else:
 		percent = screen.label(row, "", 15, Fantasy.IVORY_WARM)
@@ -527,6 +535,8 @@ func _begin_level_enter() -> void:
 
 
 func _touch() -> void:
+	if is_instance_valid(notice):
+		notice.device = -1
 	controls.regions.clear()
 	if hud.has_node("Pads"):
 		var old := hud.get_node("Pads")
@@ -746,7 +756,6 @@ func _reset_episode(start: bool, checkpoint := -1) -> void:
 	var want_intro := chapter_start and not watching and not screen.reduced and not debug_run
 	trials_enabled = chapter_start and not watching
 	visits_finished = 0
-	encounter_pending = trials_enabled and not debug_run
 	if debug_run:
 		if checkpoint < DebugStart.COURAGE:
 			forest.checkpoints.prepare_checkpoint(env, checkpoint)
@@ -759,11 +768,7 @@ func _reset_episode(start: bool, checkpoint := -1) -> void:
 	if not watching:
 		env.hazards.bolt.unlocked = debug_run
 		_sync_attack()
-		moved = false
-		jumped = false
-		cast = false
-		hint_device = Device.TOUCH if controls.regions else (Device.KEYS if Input.get_connected_joypads().is_empty() else Device.PAD)
-		notice.text = ""
+		notice.reset()
 	last_total = 0.0
 	policy.action = -1
 	policy.observation = []
@@ -783,13 +788,6 @@ func _reset_episode(start: bool, checkpoint := -1) -> void:
 		_start_debug_visit(checkpoint)
 	elif want_intro and forest:
 		_begin_intro()
-	elif encounter_pending:
-		intro_done = false
-		hud.hide()
-		forest.set_intro_active(true)
-		_dip_music()
-		_after_walk()
-
 
 func _start_debug_visit(checkpoint: int) -> void:
 	if checkpoint >= DebugStart.RELIC:
@@ -809,7 +807,7 @@ func pause() -> void:
 	else:
 		if forest and forest.has_method("set_camera_frozen"):
 			forest.call("set_camera_frozen", false)
-		_dismiss(false)
+		_dismiss(not watching)
 		_clear_inputs()
 		started = true
 		running = true
@@ -828,7 +826,7 @@ func _pause_menu() -> void:
 	var body := _dialog("Paused", 326 if DisplayServer.is_touchscreen_available() else 306)
 	screen.label(body, "Himavanta Forest", 14, Fantasy.MUTED)
 	var divider := ColorRect.new()
-	divider.color = Color("48543d")
+	divider.color = Color("b58c4688")
 	divider.custom_minimum_size.y = 1
 	body.add_child(divider)
 	screen.button(body, "Resume" if started else "Start", pause, "", "primary").grab_focus()
@@ -1057,7 +1055,6 @@ func _physics_process(_delta: float) -> void:
 		env.step(policy.choose(env.observe()) if watching else (0 if _input_hold else controls.action()))
 		if not watching:
 			_sync_attack()
-			_tutorial()
 		if not watching and forest.checkpoints.advance(env):
 			mix.accent(preload("res://assets/audio/sfx/progression/checkpoint-activate.wav"))
 			if forest.impact and not screen.reduced and not env.is_terminal():
@@ -1065,6 +1062,8 @@ func _physics_process(_delta: float) -> void:
 			if trials_enabled:
 				_show_trial(forest.checkpoints.reached - 1, true)
 				mix.accent(preload("res://assets/audio/sfx/progression/trial-complete.wav"), -10)
+		if not watching:
+			_tutorial()
 		if env.is_terminal():
 			running = false
 			tab = ""
@@ -1086,6 +1085,7 @@ func _input(event: InputEvent) -> void:
 		_audio()
 	if event is InputEventJoypadButton and event.pressed:
 		hint_device = Device.PAD
+		hint_pad = event.device
 	elif event is InputEventKey and event.pressed:
 		hint_device = Device.KEYS
 	elif event is InputEventScreenTouch and event.pressed:
@@ -1105,7 +1105,7 @@ func _input(event: InputEvent) -> void:
 		return
 	# Ignore drags from fingers still down when the cinematic ends.
 	if event is InputEventScreenTouch:
-		if event.pressed and (encounter or encounter_pending):
+		if event.pressed and (encounter or not intro_done):
 			dialogue_touches[event.index] = true
 		else:
 			dialogue_touches.erase(event.index)
@@ -1135,8 +1135,9 @@ func _input(event: InputEvent) -> void:
 		_back()
 		get_viewport().set_input_as_handled()
 		return
+	var start_button: bool = not watching and event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START
 	if dialog_name:
-		if dialog_name == "Paused" and event.is_action_pressed("pause_game"):
+		if dialog_name == "Paused" and (event.is_action_pressed("pause_game") or start_button):
 			pause()
 		return
 	if not forest:
@@ -1148,14 +1149,14 @@ func _input(event: InputEvent) -> void:
 		controls.touch(event)
 		_pad_state()
 		return
-	if event.is_action_pressed("pause_game"):
+	if event.is_action_pressed("pause_game") or start_button:
 		pause()
 	elif event.is_action_pressed("restart"):
 		restart()
 	elif not watching and running and not _input_hold:
 		controls.touch(event)
 		_pad_state()
-		if event is InputEventKey and event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_SPACE]:
+		if event is InputEventJoypadButton or event is InputEventKey and event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_SPACE]:
 			get_viewport().set_input_as_handled()
 
 
@@ -1379,20 +1380,13 @@ func _effects_tier() -> int:
 		settings.get_value("game", "effects_quality", "Medium"))
 
 func _tutorial() -> void:
-	if debug_run or not env.hazards.bolt.unlocked or (moved and jumped and cast):
+	if watching or debug_run or not trials_enabled:
 		return
-	moved = moved or env.vx != 0
-	jumped = jumped or env.vy < 0
-	cast = cast or env.hazards.bolt.released
-	var lesson := -1
-	if not moved:
-		lesson = 0
-	elif not jumped and env.x >= 370:
-		lesson = 2
-	elif not cast and env.grounded and (env.x < 370 or (env.x >= Sim.STORY_GROUND[1][0] and env.x < 850)):
-		lesson = 1
-	notice.text = tr(LESSONS[lesson][hint_device]) if lesson >= 0 else ""
-
+	var device := hint_device
+	if device < 0:
+		device = Device.TOUCH if controls.regions else Device.KEYS
+	notice.update_hint(env, forest.checkpoints.shrines, device, controls.regions,
+		is_instance_valid(banner_active), hint_pad)
 
 func _dip_music() -> void:
 	mix.ducked = true
@@ -1421,7 +1415,7 @@ func _begin_intro() -> void:
 	node.reduced_motion = screen.reduced
 	intro = node
 	node.entrance.connect(forest.walk_in)
-	node.finished.connect(_after_walk, CONNECT_ONE_SHOT)
+	node.finished.connect(_finish_intro, CONNECT_ONE_SHOT)
 	screen.pin(screen, node, Control.PRESET_FULL_RECT)
 	hud.visible = false
 	node.play()
@@ -1431,19 +1425,6 @@ func _begin_intro() -> void:
 	chime_tween = node.create_tween()
 	chime_tween.tween_interval(0.45)
 	chime_tween.tween_callback(_play_chime)
-
-func _after_walk() -> void:
-	if chime_tween and chime_tween.is_valid():
-		chime_tween.kill()
-	if is_instance_valid(intro):
-		intro.hide()
-	if not encounter_pending or watching:
-		_finish_intro()
-		return
-	encounter_pending = false
-	forest.walk_in(1.0)
-	_begin_tay()
-	_play_chime()
 
 func _show_trial(stage: int, completed: bool) -> void:
 	if is_instance_valid(banner_active):
@@ -1479,7 +1460,7 @@ func _dispatch_story() -> bool:
 
 func _visit_due() -> bool:
 	var trigger: float = Tay.VISITS[visits_finished].trigger
-	if visits_finished == 1:
+	if visits_finished <= 1:
 		return env.x >= trigger
 	var checkpoint := visits_finished - 2
 	if checkpoint < 0 or forest.checkpoints.reached <= checkpoint:
@@ -1497,6 +1478,8 @@ func _begin_tay() -> void:
 	forest.add_child(encounter)
 	encounter.finished.connect(_conversation_finished, CONNECT_ONE_SHOT)
 	_dip_music()
+	if visits_finished == 0:
+		_play_chime()
 	encounter.start(forest, screen, 1.0, visits_finished)
 
 func _begin_guardian() -> void:
@@ -1511,6 +1494,8 @@ func _begin_guardian() -> void:
 	encounter = forest.guardian
 	encounter.finished.connect(_conversation_finished, CONNECT_ONE_SHOT)
 	_dip_music()
+	if visits_finished == 0:
+		_play_chime()
 	encounter.start(forest, screen, 1.0)
 
 func _begin_discovery(altar: Discovery) -> void:
@@ -1536,9 +1521,8 @@ func _save_relic(id: String) -> void:
 func _show_relic() -> void:
 	var body := _dialog("Relic", 456, Color("082820fa"))
 	RelicUI.acquisition(screen, body, encounter)
-	var button := screen.button(footer, "Continue", _continue_relic)
-	button.custom_minimum_size = Vector2(176, 46)
-	button.add_theme_stylebox_override("normal", screen.box(Fantasy.FOREST, Fantasy.EDGE, 8, 5))
+	var button := screen.button(footer, "Continue", _continue_relic, "", "primary")
+	button.custom_minimum_size = Vector2(272, 46)
 	screen.appear(button, 0.24)
 	button.grab_focus()
 
@@ -1594,7 +1578,9 @@ func _chapter_result(altar: Discovery) -> void:
 	var body := _dialog("ChapterResult", 456, Color("082820fa"))
 	RelicUI.completion(screen, body, altar, floori(journey_ticks * Sim.DT), deaths,
 		forest.checkpoints.reached, forest.checkpoints.shrines.size(), debug_run)
-	screen.button(footer, "Replay Chapter", restart).grab_focus()
+	var replay := screen.button(footer, "Replay Chapter", restart)
+	replay.add_theme_stylebox_override("normal", screen.box(Color("235443"), Fantasy.GOLD, 8, 8))
+	replay.grab_focus()
 	screen.button(footer, "Main Menu", menu)
 	for action: Button in footer.get_children():
 		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1614,6 +1600,8 @@ func _conversation_finished() -> void:
 			forest.get_node("EpisodeStart").play()
 		if visits_finished == 0:
 			mix.accent(preload("res://assets/audio/sfx/progression/ability-unlock.wav"))
+			notice.reveal_ticks = 60
+			forest.hero_fx.awaken_staff()
 			env.hazards.bolt.unlocked = true
 			_sync_attack()
 			_tutorial()
@@ -1625,10 +1613,7 @@ func _conversation_finished() -> void:
 	_hold_index = -1
 	_hold_key = -1
 	_input_hold = not _inputs_released()
-	if intro_done:
-		hud.show()
-	else:
-		_finish_intro()
+	hud.show()
 
 func _finish_intro() -> void:
 	if intro_done:
@@ -1708,6 +1693,9 @@ func _skip_intro_from_input(event: InputEvent) -> void:
 func _inputs_released() -> bool:
 	if not controls.touches.is_empty():
 		return false
+	for id in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(id, JOY_BUTTON_A) or Input.is_joy_button_pressed(id, JOY_BUTTON_X):
+			return false
 	for code in [KEY_A, KEY_D, KEY_LEFT, KEY_RIGHT, KEY_W, KEY_UP, KEY_SPACE]:
 		if Input.is_physical_key_pressed(code):
 			return false
@@ -1746,6 +1734,7 @@ func _quality_row(body: Control) -> void:
 			if not on:
 				return
 			_save("effects_quality", picked_name)
+			screen.effects_tier = _effects_tier()
 			if forest:
 				forest.call("apply_effects", _effects_tier(), screen.reduced)
 			_settings()
@@ -1788,7 +1777,7 @@ func _dialog(key: String, width: float, fill := Fantasy.DARK) -> BoxContainer:
 	modal.add_child(center)
 	_resize_modal()
 	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", screen.box(fill, Fantasy.EDGE, 12, 3))
+	frame.add_theme_stylebox_override("panel", screen.box(fill, Fantasy.EDGE, 12, 8 if key in ["Settings", "Paused"] else 3))
 	center.add_child(frame)
 	frame.draw.connect(screen.ornament.bind(frame))
 	var column := screen.stack(frame, false, 4)
@@ -1810,7 +1799,7 @@ func _dialog(key: String, width: float, fill := Fantasy.DARK) -> BoxContainer:
 		fraction = 0.92
 	if key == "Paused" or (key == "Result" and not watching):
 		fraction = 0.68 if watching else (0.94 if key == "Paused" else 0.65)
-	var fit_safe := key in ["Relic", "ChapterResult", "Debug Tools", "Paused"]
+	var fit_safe := key in ["Settings", "Relic", "ChapterResult", "Debug Tools", "Paused"]
 	var safe := screen.safe
 	var fit := func() -> void:
 		# A CenterContainer cannot shrink below its previous panel minimum.
@@ -1845,6 +1834,10 @@ func _resize_modal() -> void:
 
 func _settings() -> void:
 	var body := _dialog("Settings", 406)
+	slider_preview = AudioStreamPlayer.new()
+	slider_preview.stream = preload("res://assets/audio/effects/zawgyi_stone_pickup.mp3")
+	slider_preview.volume_db = -18
+	body.add_child(slider_preview)
 	if not forest and DisplayServer.get_name() != "headless":
 		screen.button(body, "Replay Story", _show_story)
 	_section(body, "Audio")
@@ -1904,7 +1897,7 @@ func _slider(parent: Control, key: String, hint: String) -> void:
 	var slider := HSlider.new()
 	slider.tooltip_text = tr(hint)
 	slider.accessibility_name = tr(hint)
-	slider.custom_minimum_size = Vector2(146, 40)
+	slider.custom_minimum_size = Vector2(146, 46)
 	slider.value = settings.get_value("game", key, 1.0) * 100
 	row.add_child(slider)
 	var value_label := screen.label(row, "%d%%" % slider.value, 14, Fantasy.GOLD)
@@ -1914,6 +1907,9 @@ func _slider(parent: Control, key: String, hint: String) -> void:
 		value_label.text = "%d%%" % value
 		_save(key, value / 100)
 		_audio()
+		if not suspended and mix.enabled and not mix.waiting_for_gesture and not slider_preview.playing:
+			slider_preview.bus = mix.CHANNELS.find_key(key)
+			slider_preview.play()
 	)
 
 
@@ -1946,6 +1942,8 @@ func _switch(parent: Control, key: String, title: String, fallback: bool) -> voi
 		_save(key, on)
 		if key == "reduced":
 			screen.reduced = on
+			if forest and not watching:
+				_touch()
 			_update_rotate_hint()
 			if meter:
 				meter.call("begin_idle", on)

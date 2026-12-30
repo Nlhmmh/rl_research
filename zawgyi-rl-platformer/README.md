@@ -63,18 +63,23 @@ export GODOT=godot  # When Godot 4.8 is on PATH
   Watching or skipping saves progress. **Main menu → Settings → Replay Story**
   plays it again and starts a human game. Reduced motion keeps the narration
   over still illustrations and skips the chapter walk-in.
-- **Tay Yi** meets Zawgyi on the first platform after the Chapter I walk-in.
+- **Tay Yi** meets Zawgyi when he lands beyond the second gap.
   Tap, click or press Space, Enter or Right to reveal a line, then again to
   advance. **Skip Dialogue** or Escape ends only the current encounter.
-  After two gaps, meet Tay Yi at the arch for **Courage**. Pass the first two shrines
+  Continue to the arch to meet Tay Yi again for **Courage**. Pass the first two shrines
   to meet Tay Yi again for **Trust** and **Determination**. Each shrine marks
   one trial complete. Tay Yi returns about four seconds beyond the third shrine.
   Falls preserve completed meetings and trials. A chapter restart resets both.
   Reduced motion keeps the bird perched and reveals whole lines immediately.
 - **Play Game** uses A/D or arrows to move and W, Up or Space to jump.
   On a controller use the D-pad and the south button (Xbox A, PlayStation Cross).
-  After Tay Yi, follow the English or Burmese prompts to move, practise
-  Arcane Bolt on safe ground and jump. Each prompt clears on success.
+  During story scenes and dialogue use A/Cross to advance and B/Circle
+  to skip. Start pauses or resumes human play.
+  English and Burmese hints introduce movement, jumping and holding Jump
+  for extra height. After Tay Yi, the staff lights up and a casting hint
+  follows. Touch hints point to the glowing button. Keyboard and controller
+  hints appear below progress. Completed lessons stay cleared on
+  retries and reset on a fresh chapter.
   Hold a direction and Jump through ascent for wide gaps. Release Jump
   early for a shorter hop. Release and press again for each jump. You can
   press just before landing or shortly after leaving a ledge. Touch controls appear on touch devices and Web.

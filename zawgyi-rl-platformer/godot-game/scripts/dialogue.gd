@@ -45,7 +45,11 @@ func setup(ui: Fantasy, gain: float) -> void:
 	cue.volume_linear = gain
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
-	panel.anchor_left = 0.45
+	var fit := func() -> void:
+		panel.anchor_left = clampf(1.0 - 540.0 / maxf(size.x, 1), 0.0, 0.45)
+		portrait.custom_minimum_size = Vector2.ONE * (58 if size.x < 760 else 78)
+	resized.connect(fit)
+	fit.call()
 	# Reserve three English or four Burmese lines to keep the portrait steady.
 	panel.custom_minimum_size.y = 177 if TranslationServer.get_locale().begins_with("my") else 162
 	panel.grow_vertical = GROW_DIRECTION_BEGIN
@@ -57,11 +61,11 @@ func setup(ui: Fantasy, gain: float) -> void:
 	frame.size_flags_vertical = SIZE_SHRINK_CENTER
 	frame.add_theme_stylebox_override("panel", ui.box(Color("133930"), Color("b99455"), 3, 42))
 	row.add_child(frame)
-	portrait.custom_minimum_size = Vector2(78, 78)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	frame.add_child(portrait)
 	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
 	column.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(column)
 	var header := HBoxContainer.new()
@@ -107,7 +111,10 @@ func _next() -> void:
 	var entry := lines[index]
 	if index == 0 or entry.id != lines[index - 1].id:
 		speaker_changed.emit(entry.id)
-		portrait.modulate.a = 0.35
+		if portrait_fade:
+			portrait_fade.kill()
+		speaker.add_theme_color_override("font_color", {&"hero": Fantasy.GOLD, &"tay": Color("95f3cf"), &"guardian": Color("ffd3ad")}.get(entry.id, Fantasy.GOLD))
+		portrait.modulate.a = 1.0 if reduced else 0.35
 		portrait_fade = create_tween()
 		portrait_fade.tween_property(portrait, "modulate:a", 1.0, 0.16)
 	portrait.texture = entry.portrait
@@ -160,6 +167,14 @@ func handle(event: InputEvent) -> void:
 			return
 		if event.keycode not in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_RIGHT]:
 			return
+	elif event is InputEventJoypadButton:
+		if not event.pressed:
+			return
+		if event.button_index == JOY_BUTTON_B:
+			close(true)
+			return
+		if event.button_index != JOY_BUTTON_A:
+			return
 	elif event is InputEventScreenTouch or event is InputEventMouseButton:
 		if not event.pressed or (event is InputEventMouseButton and event.button_index != MOUSE_BUTTON_LEFT):
 			return
@@ -203,6 +218,8 @@ func close(skipped: bool) -> void:
 	cue.stop()
 	if transition:
 		transition.kill()
-	transition = create_tween()
-	transition.tween_property(panel, "modulate:a", 0.0, 0.16)
+	transition = create_tween().set_trans(Tween.TRANS_SINE)
+	transition.tween_property(panel, "modulate:a", 0.0, 0.09 if skipped else 0.16)
+	if not reduced and not skipped:
+		transition.parallel().tween_property(panel, "offset_bottom", 6.0, 0.16)
 	transition.tween_callback(dialogue_skipped.emit if skipped else dialogue_completed.emit)

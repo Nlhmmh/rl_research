@@ -356,9 +356,9 @@ func apply_quality(new_tier: int, is_reduced: bool) -> void:
 		_petals.scale_amount_min = 0.8 * fx_zoom_inverse()
 		_petals.scale_amount_max = 1.5 * fx_zoom_inverse()
 	if _leaves:
-		_leaves.amount = int(round(float(Fx.petal_amount(tier)) * 0.8 * mult))
-		_leaves.scale_amount_min = 0.8 * fx_zoom_inverse()
-		_leaves.scale_amount_max = 1.5 * fx_zoom_inverse()
+		_leaves.amount = int(round(float(Fx.petal_amount(tier)) * 0.6 * mult))
+		_leaves.scale_amount_min = 0.45 * fx_zoom_inverse()
+		_leaves.scale_amount_max = 0.95 * fx_zoom_inverse()
 	for i in _mist_bands.size():
 		(_mist_bands[i] as Node2D).visible = i < Fx.mist_layers(tier) or is_reduced and i == 0
 	for r in _rays:

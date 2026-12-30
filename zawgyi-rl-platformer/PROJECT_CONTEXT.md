@@ -180,11 +180,11 @@ flowchart TD
     H -->|"Play Game or Replay Story"| S["Opening story §11.6"]
     S -->|"Finish or skip"| I["play(false) — Human HUD"]
     H -->|"Watch AI"| J["play(true) — spectator dock"]
-    I --> K{'"want_intro = start ∧ ¬reduced ∧ ¬headless"'}
+    I --> K{'"want_intro = human start ∧ ¬debug ∧ ¬reduced ∧ ¬headless"'}
     K -->|"Yes"| L["Chapter intro §11.6<br/>no sim steps; hero walk-in"]
     K -->|"No"| T{"Human chapter load with display?"}
     L --> T
-    T -->|"Yes"| U["Tay Yi conversation"] --> M["Running episode"]
+    T -->|"Yes"| U["Movement and jump hints on normal runs"] --> M["Running episode"]
     T -->|"No"| M
 ```
 
@@ -250,7 +250,10 @@ steps (58.4 seconds in the deterministic route check). Stops and retries determi
 `scripts/story_forest.gd` owns a fresh set of three `scenes/checkpoint.tscn`
 instances per human run. Grounded progress past each shrine's left trigger
 (20 px before centre) activates it once, including after jumping over it.
-The crystal pulses, VictorySparkle plays and a localized trial completion banner fades.
+The crystal light pulses and a ring expands with rising emerald and gold sparks.
+The audio mix plays checkpoint-activate and trial-complete together. One
+localized banner combines the trial result with Checkpoint Activated.
+The impact controller supplies the existing double pulse unless motion is reduced.
 After a fall, `main.gd` clears input and restores stationary feet at the last
 shrine or entrance. The camera relocates under the fall fade. Reduced motion
 retries gaps immediately and shows a 150 ms tint on contact. Steps, furthest progress, gap credits and completed
@@ -639,9 +642,33 @@ paused when suspended or not running (terminal presentation excepted).
 ### 9.2 Human Play
 
 Top-left banner: level emblem + `LEVEL 01` kicker (11pt) + `Himavanta
-Forest` (22pt) + 150px ornamental divider over a soft backdrop. Top-centre:
+Forest` (19pt) + 150px ornamental divider over a soft backdrop. Top-centre:
 journey-progress track (width `clampf(hud.x·0.22,168,248)`) with percent.
-Top-right: **Pause button only**. The bottom notice teaches movement, casting and jumping after Tay Yi. Successful actions clear hints. Keyboard, D-pad with south/west buttons and touch use separate English and Burmese prompts.
+Top-right holds Pause, with the debug label on debug runs. The level
+name yields to the emblem when space is tight. The [field guide](godot-game/scripts/field_guide.gd)
+uses a single content-sized panel up to 260 px wide. Keyboard and controller
+hints sit 12 px below the progress group. Touch hints point to the relevant
+pad and leave its hit area unchanged. The panel fades up over 220 ms and
+fades out over 160 ms. Reduced motion uses static cues.
+
+Human play introduces movement, jumping and sustained ascent before the
+first meeting. Reaching the next platform advances the story even if a
+lesson was skipped. After the meeting, a one-second staff reveal precedes
+the cast prompt. An accepted cast clears the prompt immediately. Later
+hints cover facing the first patrol, cracked ground and the first shrine.
+Trial banners take priority. Completed lessons survive retries and reset
+on chapter restart. Debug runs, Watch AI and headless training skip hints.
+
+Hero dust and magic use the existing soft glow texture with separate
+earth, gold and emerald tints. Quality settings scale the emitter counts.
+
+[Fantasy UI](godot-game/scripts/fantasy.gd) extends the existing keyed
+motion and press helpers with float_in for banners and gild for
+title and relic reveals. Low quality omits banner and relic-panel particles.
+Settings sliders update the mix immediately and use one pickup preview
+routed to the adjusted bus. Dialogue retains shaped text and adds speaker
+colours and controller input. The completion panel staggers recorded time,
+deaths and trial count, then shows the configured relic count.
 Restart is available via the `R` key, the pause-menu Restart button, and
 the result dialog ("Try again"/"Play again"); a human restart rebuilds the
 screen via full `play(false)` (including the chapter intro, §11.6). Pause
@@ -931,7 +958,8 @@ eligibility rules below.
 
 #### Tay Yi and the forest trials
 
-After the opening meeting, Courage begins at the entrance arch (x 1357).
+The opening meeting starts on grounded arrival at x ≥ 1068, after the
+second gap. Courage begins at the entrance arch (x 1357).
 Later visits use grounded positions on
 the same rest platforms as the shrines. A jump past a trigger starts the visit
 on landing. Coordinates are in world pixels.
@@ -960,7 +988,7 @@ headless training bypass the encounter. Reduced motion goes directly to
 the perched bird with instant lines and no camera movement.
 
 - `scripts/tay_encounter.gd` coordinates the curved approach, landing at
-  (174, 420) for the opening and hero-relative perches for later visits.
+  94 px ahead of the hero for the opening and at stage-specific offsets later.
   Its VISITS entries define trigger offsets, approach, facing and departure. It restores the
   camera offset and hero pose on teardown. The forest owns the temporary
   `scenes/songbird.tscn` sprite, which has no physics nodes.
@@ -998,11 +1026,10 @@ static show + 0.5s. `skip()` kills the tween, emits `entrance(1.0)`, fades
 press, touch press, or left-click skips (`matches_skip`); the host swallows
 the held input until release so the skip press cannot move/jump.
 
-Host wiring (`main.gd`): plays on Human entry, Human restart, and Watch
-restart (`want_intro = start ∧ ¬reduced ∧ ¬headless`); never on policy
-select, menu, reduced motion, or headless. Numeral `"၁"`/`"I"`, texts
+Host wiring (`main.gd`): plays on normal Human entry and restart. Debug,
+Watch AI, reduced motion and headless runs bypass the walk-in. Numeral `"၁"`/`"I"`, texts
 `CHAPTER I` / `Himavanta Forest` / `The Awakening` /
-`Press any key or tap to skip`. Music dips −7dB (0.35s, restored 0.45s);
+`Skip Story`. Music dips −7dB (0.35s, restored 0.45s);
 `VictorySparkle` chime at 0.45s (see §18 #2); HUD hidden, then faded in;
 level-enter animation and contextual hints follow.
 
@@ -1019,7 +1046,7 @@ stopped, camera unfrozen.
 For gap falls only (`reason=="Fall"` without hazard contact, termination timing unchanged,
 no `lose` pose, no imaginary floor, no ground-collapse animation). Total
 0.9s: A 0–0.2s intro frames 01–02 (10fps); B 0.2–0.5s loop frames 03–06,
-tilt ramps to 8°, golden `FallDeathTrail` (10 particles) only here, decaying
+tilt ramps to 8°, golden `FallDeathTrail` (6 particles) only here, decaying
 camera-offset shake 0–0.45s in classic only (story uses an edge fade); C 0.5–0.7s fade,
 hero hidden; D 0.7–0.9s staging. Visual fall continues with sim gravity.
 Assets: `raw_assets/zawgyi-fall-death-spritesheet.png` →
@@ -1785,7 +1812,13 @@ user changes; no destructive Git commands; commit/push only when asked
 6. HUD emblem centring incl. Burmese digits; journey threshold pulses; dock/inspector overlap at compact sizes; touch discs; rotate hints (native phone + mobile browser).
 7. Platform builds: `make w` page (file picker/paste import, audio autoplay), `make apk` on device/emulator (incl. install-over-existing signatures), desktop/iOS/macOS/Windows/Linux exports and signing.
 8. Long training runs and algorithm comparisons (short smoke runs only check integration; compare at equal budgets/seeds, report failures, never claim superiority from one run).
-9. `tests/game.gd` fix + legacy `npm run test:run` when those areas change.
+9. Chapter I manual pass in English and Burmese. Start a normal run for hints,
+   switch devices, skip a line and a scene, retry before and after a shrine,
+   and pause during a banner. Check compact safe areas, text wrapping,
+   controller focus, slider previews, vibration and reduced motion. Use debug
+   jumps for the seals, relic flight, Continue and both completion actions.
+   Compare the counters against the run and check Low quality.
+10. `tests/game.gd` fix + legacy `npm run test:run` when those areas change.
 
 **Future directions** (not implemented): multiple levels, moving platforms,
 additional hazard types, magic abilities,

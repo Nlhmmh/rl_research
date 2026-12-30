@@ -80,6 +80,8 @@ func rise(value: float) -> void:
 	heart.self_modulate = Color.WHITE.lerp(Color(1.08, 1.19, 1.11), value)
 	heart.modulate.a = smoothstep(0, 0.45, value)
 	heart.position = recess.position.lerp(peak.position, smoothstep(0, 0.72, value))
+	if not reduced and value > 0.72:
+		heart.position.y -= 3.0 * sin(PI * (value - 0.72) / 0.28)
 	queue_redraw()
 
 func path(t: float) -> Vector2:
@@ -128,7 +130,8 @@ func _draw() -> void:
 		if t > 0 and t < 1 and not reduced:
 			for j in 8:
 				var k := clampf(t * 1.55 - 0.25 - j * 0.04, 0, 1)
-				draw_circle(point.lerp(recess.position, k), 1.5, Color(gold, sin(k * PI)))
+				var arc := Vector2.UP * 10.0 * sin(k * PI)
+				draw_circle(point.lerp(recess.position, k) + arc, 1.5, Color(gold.lerp(emerald, k), sin(k * PI)))
 	_halo(recess.position, 38, emerald, smoothstep(2.68, 3, light) * 0.54)
 	if held.visible:
 		_halo(held.position, 30, emerald, 0.6)

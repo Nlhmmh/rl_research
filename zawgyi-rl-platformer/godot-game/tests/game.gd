@@ -343,7 +343,21 @@ func check_trials(game: Node) -> void:
 	# Explicitly opt into presentation in this headless fixture only.
 	game.forest.build_guardian()
 	game.trials_enabled = true
-	game._begin_tay()
+	var guide: Control = game.notice
+	game._tutorial()
+	assert(guide.current == game.Guide.MOVE)
+	game.env.vx = 60
+	game.env.x = 350
+	game._tutorial()
+	assert(guide.current == game.Guide.JUMP)
+	game.env.vy = -100
+	game.env.x = 740
+	game._tutorial()
+	assert(guide.current == game.Guide.HEIGHT)
+	game.env.vy = 0
+	assert(not game.env.hazards.bolt.unlocked and not game._dispatch_story())
+	game.env.x = game.Sim.STORY_GROUND[2][0]
+	assert(game._dispatch_story() and not game.env.hazards.bolt.unlocked)
 	for stage in 5:
 		if stage == 1:
 			game.env.x = 1356
@@ -387,6 +401,20 @@ func check_trials(game: Node) -> void:
 		visit.sequence.custom_step(2)
 		assert(game.encounter == null and game.hud.visible and not game.forest.camera._frozen)
 		assert(game.env.hazards.bolt.unlocked)
+		if stage == 0:
+			assert(guide.current == game.Guide.UNLOCK)
+			guide.reveal_ticks = 0
+			game._tutorial()
+			assert(guide.current == game.Guide.CAST)
+			guide._present()
+			assert(guide.caption.text == game.tr("Press %s to cast") % "F")
+			game.env.step(6)
+			game._tutorial()
+			assert(guide.done.has(game.Guide.CAST))
+			game.env.reason = "Fall"
+			game._respawn()
+			game._tutorial()
+			assert(guide.current == -1 and guide.done.has(game.Guide.CAST))
 		if stage in [1, 2, 3]:
 			assert(game.banner_active.get_child(0).text == game.tr(game.TrialBanner.TRIALS[stage - 1][0]))
 			game.env.reason = "Fall"

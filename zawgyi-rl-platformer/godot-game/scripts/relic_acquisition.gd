@@ -30,11 +30,13 @@ static func acquisition(ui: Fantasy, body: BoxContainer, altar: Discovery) -> vo
 				gem.draw_circle(at + Vector2(0, 4), 1.5, Fantasy.DARK)
 			)
 		ui.label(badge, altar.slots[i], 14, ui.SUCCESS if i == 0 else ui.MUTED, true)
-	ui.label(body, altar.count, 16, ui.GOLD, true)
+	ui.gild(ui.label(body, altar.count, 16, ui.GOLD, true), 0.30)
 
 static func completion(ui: Fantasy, body: BoxContainer, altar: Discovery, seconds: int, deaths: int, trials: int, total: int, debug_run: bool) -> void:
 	ui.label(body, "CHAPTER I", 16, ui.GOLD)
-	ui.label(body, "Himavanta Forest", 24).add_theme_font_override("font", ui.display_font(24))
+	var title := ui.label(body, "Himavanta Forest", 24, ui.IVORY, true)
+	title.add_theme_font_override("font", ui.display_font(24))
+	ui.gild(title)
 	ui.ornamental_divider(body, 164).reveal_anim(ui.reduced)
 	ui.appear(ui.label(body, "CHAPTER COMPLETED", 18, ui.GOLD, true), 0.06)
 	ui.jewel(body, altar.base, 98, true)
@@ -57,5 +59,6 @@ static func completion(ui: Fantasy, body: BoxContainer, altar: Discovery, second
 		metric.add_child(icon)
 		ui.label(metric, values[i], 21, ui.GOLD)
 		ui.label(column, names[i], 14, ui.MUTED, true)
-		ui.appear(column, 0.15 + i * 0.03)
+		ui.appear(column, 0.22 + i * 0.11)
+	ui.gild(ui.label(body, altar.count, 15, ui.GOLD, true), 0.54)
 	ui.label(body, "Chapter II — Sacred River: Coming Soon", 14, ui.MUTED, true)

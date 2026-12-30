@@ -174,6 +174,12 @@ func _spawn_activation() -> void:
 
 
 func _process(delta: float) -> void:
+	if coaching and not reduced_motion:
+		phase = fmod(phase + delta / 2.4, 1.0)
+		queue_redraw()
+	if confirmation > 0:
+		confirmation = maxf(0, confirmation - delta)
+		queue_redraw()
 	if _particles.is_empty():
 		return
 	for p: Dictionary in _particles:
@@ -185,6 +191,17 @@ func _process(delta: float) -> void:
 
 func _exit_tree() -> void:
 	_kill_tweens()
+
+
+var coaching := false
+var phase := 0.0
+var confirmation := 0.0
+
+func coach(enabled: bool, success := false) -> void:
+	coaching = enabled
+	phase = 0.0
+	confirmation = 0.2 if success and not reduced_motion else 0.0
+	queue_redraw()
 
 
 func _draw() -> void:
@@ -201,6 +218,12 @@ func _draw() -> void:
 	var ink := JUMP_ICON if jump else MOVE_ICON
 	if held:
 		ink = ink.lerp(Color.WHITE, 0.12)
+	if coaching or confirmation > 0:
+		var glow := 0.5 - 0.2 * cos(TAU * phase) if coaching else confirmation * 4
+		draw_arc(c, r + 3, 0, TAU, 64, Color(JUMP_GLOW, glow * 0.22), 8, true)
+		draw_arc(c, r + 3, 0, TAU, 64, Color(JUMP_GLOW, glow), 2, true)
+		if coaching and not reduced_motion:
+			draw_arc(c, r + 4 + 11 * phase, 0, TAU, 64, Color(JUMP_GLOW, 0.32 * sin(PI * phase)), 1.4, true)
 	draw_circle(c, r, Color(BG, bg_alpha))
 	if jump and not held:
 		# Breathing ambient halo: glow intensity only, size/position untouched.
