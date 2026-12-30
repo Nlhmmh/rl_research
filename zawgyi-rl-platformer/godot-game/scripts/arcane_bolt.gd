@@ -12,6 +12,7 @@ class Shot:
 	var distance := 0.0
 	var age := 0
 
+var fast_cast := false
 var unlocked := false
 var facing := 1
 var direction := 1
@@ -36,7 +37,7 @@ func _clear_events() -> void:
 	released = false
 
 func frame() -> int:
-	return floori((COOLDOWN - cooldown) * FPS / 60.0)
+	return floori((COOLDOWN - cooldown) * (20.0 if fast_cast else FPS) / 60.0)
 
 func advance(feet: Vector2, vx: float, attack: bool, travel: float,
 		enemies: Array[Patrol], terrain: Array[Rect2]) -> void:
@@ -53,7 +54,7 @@ func advance(feet: Vector2, vx: float, attack: bool, travel: float,
 		var step := minf(travel, RANGE - shot.distance)
 		shot.distance += step
 		_move(shot, step, enemies, terrain)
-	if cooldown == COOLDOWN - RELEASE:
+	if cooldown == COOLDOWN - (9 if fast_cast else RELEASE):
 		released = true
 		var shot := Shot.new()
 		shot.direction = direction

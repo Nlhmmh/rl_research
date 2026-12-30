@@ -68,6 +68,8 @@ var _prev := {"grounded": true, "vy": 0.0, "vx": 0.0, "steps": -1, "reason": ""}
 var _was_running := false
 var _camera_snap_pending := true
 var _camera_frozen := false
+var _landing_step := -100
+var _landing_strength := 0.0
 var _land_offset := 0.0
 var _stone_base_y := 0.0
 var _celebrated := false
@@ -289,6 +291,8 @@ func align_feet() -> void:
 		var step := _sfx("Footstep")
 		step.volume_db = _effects_db - 12.0
 		step.play()
+	elif magic and hero.animation == &"walk" and hero.frame in [1, 3]:
+		_play_sfx("Footstep")
 	if hero.animation == &"lose":
 		hero.offset.y = 256 - FEET[hero.frame]
 
@@ -364,6 +368,7 @@ func _fog_reset() -> void:
 	set_camera_frozen(false)
 	_prev = {"grounded": true, "vy": 0.0, "vx": 0.0, "steps": -1, "reason": ""}
 	_was_running = false
+	_landing_step = -100
 	_camera_snap_pending = true
 	_land_offset = 0.0
 	_celebrated = false
@@ -697,10 +702,12 @@ func render(env: Sim) -> void:
 			magic.bursts.clear()
 		magic.sync(step_edge, reduced_motion)
 		if step_edge and magic.visible:
-			if bolt.released:
+			if bolt.cooldown == bolt.COOLDOWN:
 				_play_sfx("BoltCast")
 			if bolt.impacts:
 				_play_sfx("BoltImpact")
+				if not reduced_motion and (not impact or impact.kind == &""):
+					_land_offset = -1.4
 			if bolt.defeated:
 				_play_sfx("EnemyDefeat")
 	if traps:
@@ -773,6 +780,16 @@ func render(env: Sim) -> void:
 			if magic:
 				hero.flip_h = magic.state.facing < 0
 			hero.play(pose)
+			if magic and not reduced_motion:
+				if env.grounded and not was_grounded and step_edge:
+					_landing_step = env.steps
+					_landing_strength = clampf(prev_vy / 480.0, 0.0, 1.0)
+				var stretch := 0.0
+				if env.grounded:
+					stretch = -0.08 * _landing_strength * (1 - smoothstep(0, 8, env.steps - _landing_step))
+				elif env.vy < 0:
+					stretch = -0.045 if env.vy == -390 else -env.vy * 0.0001
+				hero.scale *= Vector2(1 - stretch, 1 + stretch)
 	# --- transition-driven character effects (actual state edges only) ---
 	if step_edge and not terminal and not _intro_active:
 		var facing := -1.0 if hero.flip_h else 1.0
@@ -780,20 +797,25 @@ func render(env: Sim) -> void:
 		var now_running: bool = env.grounded and env.vx != 0.0
 		if now_running and not _was_running:
 			hero_fx.call("burst", true, 0.4)
+		if magic and _was_running and env.grounded and not now_running and not reduced_motion:
+			hero_fx.skid(signf(prev_vx))
+			hero_fx.burst(true, 0.32)
 		if env.grounded and prev_vx != 0.0 and env.vx != 0.0 and signf(prev_vx) != signf(env.vx):
 			hero_fx.call("skid", facing)
 			_play_sfx("Skid")
 		if not was_grounded and env.grounded:
 			var strength := clampf(absf(prev_vy) / 450.0, 0.0, 1.0)
-			if impact:
-				impact.pulse(15)
+			if impact and not reduced_motion:
+				impact.pulse(roundi(8 + strength * 12))
 			_play_sfx("Land")
 			hero_fx.call("burst", true, strength)
-			if hero.animation != &"cast":
+			if not magic:
 				hero_fx.call("squash_on", hero, strength * (0.4 if reduced_motion else 1.0))
 			if prev_vy > LAND_SHAKE_VY and not reduced_motion and (not impact or impact.kind == &""):
-				_land_offset = 2.5
-		if was_grounded and not env.grounded and env.vy < 0.0:
+				_land_offset = 2.5 * strength
+		if env.vy == -390.0:
+			if impact and not reduced_motion:
+				impact.pulse(35, false, true)
 			_play_sfx("Jump")
 			hero_fx.call("burst", true, 0.65)
 			hero_fx.call("ring_pulse")
@@ -803,7 +825,7 @@ func render(env: Sim) -> void:
 		if env.grounded:
 			_steps_since_grounded = 0
 			_whistled = false
-			if env.vx != 0.0:
+			if not magic and env.vx != 0.0:
 				_steps_since_footstep += 1
 				if _steps_since_footstep >= FOOTSTEP_STEPS:
 					_steps_since_footstep = 0
@@ -823,5 +845,6 @@ func render(env: Sim) -> void:
 		_was_running = now_running
 		hero_fx.call("present", hero.position, facing, env.grounded, env.vx != 0.0, env.vy < -20.0, env.vy > 20.0, budget)
 		if hero.animation == &"cast":
+			hero_fx.casting = true
 			hero_fx.staff_tip(BoltView.TIPS[hero.frame] * Vector2(facing, 1))
 	_prev = {"grounded": env.grounded, "vy": env.vy, "vx": env.vx, "steps": env.steps, "reason": env.reason}

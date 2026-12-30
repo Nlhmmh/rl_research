@@ -195,7 +195,7 @@ func _clear_screen() -> void:
 		web_input.onchange = null
 		web_input = null
 	running = false
-	controls.clear()
+	_clear_inputs()
 	controls.regions.clear()
 	if forest:
 		for name_id in FOREST_AUDIO:
@@ -425,7 +425,7 @@ func play(ai: bool, checkpoint := -1) -> void:
 	deaths = 0
 	chapter_done = false
 	ending_requested = checkpoint == DebugStart.ENDING
-	env = Sim.new(Sim.CLASSIC if ai else Sim.STORY)
+	env = Sim.new() if ai else Sim.new(Sim.STORY, Sim.HUMAN_V2)
 	forest = Forest.instantiate()
 	forest.layout = env
 	add_child(forest)
@@ -721,7 +721,7 @@ func _reset_episode(start: bool, checkpoint := -1) -> void:
 		forest.call("cancel_fall_death")
 	if collapsed:
 		_collapse()
-	controls.clear()
+	_clear_inputs()
 	_reset_pads()
 	env.reset()
 	var chapter_start := start and DisplayServer.get_name() != "headless"
@@ -794,7 +794,7 @@ func pause() -> void:
 		if forest and forest.has_method("set_camera_frozen"):
 			forest.call("set_camera_frozen", false)
 		_dismiss(false)
-		controls.clear()
+		_clear_inputs()
 		started = true
 		running = true
 		_audio()
@@ -841,7 +841,7 @@ func _leave_game() -> void:
 
 func _stop() -> void:
 	running = false
-	controls.clear()
+	_clear_inputs()
 	_reset_pads()
 	_audio()
 	_refresh()
@@ -970,7 +970,7 @@ func _refresh() -> void:
 func _respawn() -> void:
 	deaths += 1
 	env.respawn(forest.checkpoints.spawn)
-	controls.clear()
+	_clear_inputs()
 	_reset_pads()
 	_input_hold = false
 	_hold_index = -1
@@ -1026,7 +1026,7 @@ func _physics_process(_delta: float) -> void:
 		if not watching:
 			_sync_attack()
 		if not watching and forest.checkpoints.advance(env):
-			if forest.impact and not env.is_terminal():
+			if forest.impact and not screen.reduced and not env.is_terminal():
 				forest.impact.pulse(18, true, true)
 			if trials_enabled:
 				_show_trial(forest.checkpoints.reached - 1, true)
@@ -1036,7 +1036,7 @@ func _physics_process(_delta: float) -> void:
 			tab = ""
 			if watching:
 				inspector.hide()
-			controls.clear()
+			_clear_inputs()
 			_reset_pads()
 			_audio()
 			break
@@ -1116,15 +1116,20 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+func _clear_inputs() -> void:
+	controls.clear()
+	env.clear_inputs()
+
+
 func _sync_attack() -> void:
 	var bolt := env.hazards.bolt
 	var pad: TouchPad = controls.regions.get("attack")
 	if pad:
 		pad.visible = bolt.unlocked
 		pad.cooldown = float(bolt.cooldown) / bolt.COOLDOWN
-		if bolt.released:
+		if bolt.cooldown == bolt.COOLDOWN:
 			pad.activate()
-	if bolt.released and not env.is_terminal() and forest.impact and not screen.reduced:
+	if bolt.cooldown == bolt.COOLDOWN and not env.is_terminal() and forest.impact and not screen.reduced:
 		forest.impact.pulse(35, false, true)
 
 
@@ -1144,9 +1149,9 @@ func _pad_state() -> void:
 			var held := controls.held(key)
 			var was: bool = pad.get("pad_pressed")
 			pad.call("set_held", held)
-			if key != "attack" and held and not was and not screen.reduced:
+			if key.begins_with("move_") and held and not was and not screen.reduced:
 				if forest and forest.impact:
-					forest.impact.pulse(35 if key == "leap" else 28)
+					forest.impact.pulse(28)
 				else:
 					Input.vibrate_handheld(28)
 
@@ -1226,7 +1231,7 @@ func _notification(what: int) -> void:
 		_input_hold = false
 		_hold_index = -1
 		_hold_key = -1
-		controls.clear()
+		_clear_inputs()
 		_reset_pads()
 		if running and not encounter:
 			pause()
@@ -1453,7 +1458,7 @@ func _visit_due() -> bool:
 	return env.x >= shrine.position.x + trigger
 
 func _begin_tay() -> void:
-	controls.clear()
+	_clear_inputs()
 	_reset_pads()
 	hud.hide()
 	forest.set_camera_frozen(true)
@@ -1468,7 +1473,7 @@ func _begin_guardian() -> void:
 		banner_active.hide()
 		banner_active.queue_free()
 		banner_active = null
-	controls.clear()
+	_clear_inputs()
 	_reset_pads()
 	hud.hide()
 	forest.prepare_encounter()
@@ -1480,7 +1485,7 @@ func _begin_discovery(altar: Discovery) -> void:
 	_input_hold = false
 	_hold_index = -1
 	_hold_key = -1
-	controls.clear()
+	_clear_inputs()
 	_reset_pads()
 	hud.hide()
 	forest.prepare_encounter()
@@ -1585,7 +1590,7 @@ func _conversation_finished() -> void:
 		visits_finished += 1
 	encounter.cancel()
 	encounter = null
-	controls.clear()
+	_clear_inputs()
 	_reset_pads()
 	_hold_index = -1
 	_hold_key = -1
@@ -1660,7 +1665,7 @@ func _skip_intro_from_input(event: InputEvent) -> void:
 	_skip_intro()
 	if watching:
 		return
-	controls.clear()
+	_clear_inputs()
 	_reset_pads()
 	# Keep swallowing input until the very press that skipped is released,
 	# so a held key/touch cannot jump or move right after the reveal.
@@ -1745,7 +1750,7 @@ func _dialog(key: String, width: float, fill := Fantasy.DARK) -> BoxContainer:
 		banner_active.hide()
 		banner_active.process_mode = PROCESS_MODE_DISABLED
 	dialog_name = key
-	controls.clear()
+	_clear_inputs()
 	_reset_pads()
 	_pad_state()
 	hud.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED

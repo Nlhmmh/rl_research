@@ -8,6 +8,7 @@ const KEYS := {
 	"pause_game": [KEY_P, KEY_ESCAPE],
 	"restart": [KEY_R]
 }
+var leap_pending := false
 var attack_pending := false
 var touches := {}
 var regions := {}
@@ -29,18 +30,22 @@ func _init() -> void:
 
 
 func touch(event: InputEvent) -> void:
+	if event.is_action_pressed("leap"):
+		leap_pending = true
 	if event.is_action_pressed("attack"):
 		attack_pending = true
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
 		var previous: String = touches.get(event.index, "")
 		touches.erase(event.index)
-		if event is InputEventScreenTouch and not event.pressed:
+		if event is InputEventScreenTouch and (event.canceled or not event.pressed):
 			return
 		# regions are the pads' own hit rects (already the touch target,
 		# larger than the visible disc). No extra grow: adjacent pads
 		# must never claim the same point.
 		for id: String in regions:
 			if regions[id].visible and regions[id].get_global_rect().has_point(event.position):
+				if id == "leap" and previous != id:
+					leap_pending = true
 				if id == "attack" and previous != id:
 					attack_pending = true
 				touches[event.index] = id
@@ -55,12 +60,15 @@ func action() -> int:
 	var left := held("move_left")
 	var right := held("move_right")
 	var direction := 0 if left == right else (1 if left else 2)
+	var leap := leap_pending or held("leap")
+	leap_pending = false
 	var attack := attack_pending
 	attack_pending = false
-	return (6 if attack else 0) + direction + (3 if held("leap") else 0)
+	return (6 if attack else 0) + direction + (3 if leap else 0)
 
 
 func clear() -> void:
+	leap_pending = false
 	attack_pending = false
 	touches.clear()
 	for id: String in KEYS:

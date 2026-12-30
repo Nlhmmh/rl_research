@@ -47,13 +47,13 @@
 
 | Constant | Value |
 |---|---|
-| Horizontal speed | **180 px/s = 3 px/tick**, instantaneous (no acceleration); `vx` set from held direction every tick, airborne or grounded |
+| Horizontal speed | **180 px/s = 3 px/tick**, Human Play reaches full speed in three ticks and stops in two, grounded or airborne. Reversing starts at 60 px/s in the new direction. Classic and combat-v1 remain instantaneous |
 | Gravity | 900 px/s², applied only when not jumping this tick |
-| Jump | `vy = −390 px/s`, **grounded only**; holding a direction mid-air gives diagonal jump at the same horizontal speed |
+| Jump | `vy = −390 px/s`, Human Play accepts a fresh press on ground or up to seven ticks after leaving a ledge. The press lasts nine ticks including the press tick. Early release caps upward speed at 180 px/s before gravity. Classic and combat-v1 retain grounded-only takeoff |
 | Landing | Only while falling (`vy ≥ 0`), feet crossing the surface from above (`old_y ≤ surfY ≤ new_y`) with `x` inside a segment (inclusive); fragile segments may refuse support (§3.2) |
 | x clamp | `[0, world_width]` |
 | Fall death | `y > 590` (540 + 50) → reason `"Fall"` |
-| Level-ground jump | Apex **87.75 px** above takeoff; back at takeoff height after **53 ticks**, i.e. **159 px** of horizontal travel at full speed |
+| Level-ground jump (full hold) | Apex **87.75 px** above takeoff; back at takeoff height after **53 ticks**, i.e. **159 px** of horizontal travel at full speed |
 
 ### Rewards (simulator-computed every step; shown only in Watch AI/training)
 
@@ -101,8 +101,8 @@ Gap widths grow monotonically-ish from 55 px to 118 px along the route;
 every gap is crossable by the 159 px level jump, including the largest
 (118 px with a 35 px drop-forward). `tests/game.gd` verifies every gap
 with takeoffs 18–20 px before the lip. Continuous forward movement from
-spawn reaches the simulator goal (x=11128) in 3683 steps (61.4 s);
-horizontal speed is 3 px/tick whether walking or airborne.
+spawn reaches the simulator goal (x=11128) in 3684 steps (61.4 s);
+cruising speed is 3 px/tick whether walking or airborne.
 
 ### Narrative sections (not geometry breaks)
 
@@ -505,12 +505,11 @@ Main Menu. Burmese: အခန်း အောင်မြင်စွာ ပြ�
 Unlocked by Tay Yi visit 0 (also unlocked in debug runs and the
 combat-v1 bridge); kept across checkpoint retries. `arcane_bolt.gd`:
 
-- Activation captures facing; after **12 ticks** (cast frame 4 @16 fps)
+- Activation captures facing; Human Play releases after **9 ticks** (frame 4 at 20 fps). Combat-v1 retains 12 ticks at 16 fps. In both profiles,
   one horizontal bolt releases from **feet − (0, 46)**.
 - Travel **7.5 px/tick (450 px/s)**, max range **410 px**; initial
   sweep includes the 40 px to the staff tip so point-blank shots hit.
-- Cooldown **36 ticks** from activation (requests during cooldown are
-  discarded in human play; the touch pad ring shows cooldown fraction).
+- Cooldown **36 ticks** from activation (Human Play queues one press in the last six ticks. Combat-v1 discards early requests. The touch pad ring shows cooldown fraction).
 - Damage **1 HP/hit**, stopped by terrain (12 px grown) and enemies
   (16 px grown); hit consumes the bolt. **Spirit 2 HP, Naga 3 HP.**
   At 0 HP the enemy's contact is disabled that same tick.

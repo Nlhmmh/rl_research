@@ -37,7 +37,7 @@ func pose(hero: AnimatedSprite2D) -> void:
 	hero.flip_h = state.direction < 0
 	hero.scale = Vector2.ONE * 82 / 310
 	var centre: float = (EDGES[i] + EDGES[i + 1]) * 0.5
-	var recoil := 6 if i == 4 and not reduced else 0
+	var recoil := 8 if i == 4 and not reduced else 0
 	hero.offset = Vector2((centre - ANCHORS[i] - recoil) * state.direction, 320 - FEET[i])
 
 func sync(fresh: bool, still: bool) -> void:
@@ -63,11 +63,14 @@ func _strip(sheet: Texture2D, at: Vector2, frame: int, count: int, width: float,
 
 func _draw() -> void:
 	for shot in state.shots:
+		draw_circle(shot.at, 10, Color("183149aa"))
 		_strip(PROJECTILE, shot.at - Vector2(14 * shot.direction, 0), floori(shot.age / 5.0) % 4, 4, 84, shot.direction)
+		draw_circle(shot.at, 3, Color("fff6bf"))
 	for fx in bursts:
 		var frame := floori(fx.age * Bolt.FPS / 60.0)
 		if fx.kind == BURST and frame < 5:
-			_strip(BURST, fx.at, frame, 5, 54, fx.dir)
+			# The painted thrust is ten pixels above the horizontal damage ray.
+			_strip(BURST, fx.at + Vector2.UP * maxf(0, 10 - fx.age * 3), frame, 5, 54, fx.dir)
 		elif fx.kind == IMPACT:
 			_strip(IMPACT, fx.at, frame, 6, 68, 1)
 		if not reduced:

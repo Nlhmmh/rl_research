@@ -30,6 +30,7 @@ func run() -> void:
 	await process_frame
 	check_background(game.forest)
 	check_bolt()
+	check_human_motion()
 	check_story(game)
 	check_trials(game)
 	check_guardian(game, false)
@@ -49,7 +50,7 @@ func run() -> void:
 	assert(not game.forest.hero.flip_h)
 	Input.action_press("move_right")
 	game._physics_process(0)
-	assert(game.env.x == 83)
+	assert(game.env.x == 81)
 	game.pause()
 	game._leave_game()
 	assert(game.dialog_name == "Leave this episode?")
@@ -94,7 +95,7 @@ func run() -> void:
 		event.position = pad.position + Vector2(30, 20)
 		game._input(event)
 	game._physics_process(0)
-	assert(game.env.x == 83 and game.env.vy < 0)
+	assert(game.env.x == 81 and game.env.vy < 0)
 	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	assert(not game.running and game.controls.touches.is_empty())
 	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
@@ -243,6 +244,40 @@ func check_background(forest: Node2D) -> void:
 
 const Sim = preload("res://scripts/environment.gd")
 const H = Sim.Hazards
+
+
+func check_human_motion() -> void:
+	var env := Sim.new(Sim.STORY, Sim.HUMAN_V2)
+	env.x = 560
+	for i in 7:
+		env.step(2)
+	env.step(5)
+	assert(env.vy == -390)
+	env.step(2)
+	assert(env.vy == -165)
+	env.reset()
+	for i in 60:
+		env.step(3)
+	assert(env.grounded)
+	env.step(0)
+	env.step(3)
+	for i in 49:
+		env.step(0 if i >= 26 else 3)
+	for i in 5:
+		env.step(3)
+	assert(env.vy < 0)
+	env.reset()
+	env.x = 3820
+	env.y = env.surface(7)
+	var bolt := env.hazards.bolt
+	bolt.unlocked = true
+	env.step(11)
+	for i in 9:
+		env.step(5)
+	assert(bolt.released and bolt.frame() == 3)
+	for i in 27:
+		env.step(6 if i == 21 else 0)
+	assert(env.hazards.enemies[2].hp == 1 and bolt.cooldown == 36)
 
 
 func check_bolt() -> void:
@@ -514,12 +549,14 @@ func check_story(game: Node) -> void:
 			for bush: Rect2 in env.hazards.thorns:
 				if env.grounded and absf(bush.get_center().x - env.x - 80) <= 1:
 					action = 5
+			if not env.grounded and env.vy < 0:
+				action = 5
 			env.step(action)
 			checkpoints.advance(env)
 		assert(env.grounded and not env.is_terminal())
 		env.step(5)
 		while not env.grounded and not env.is_terminal():
-			env.step(2)
+			env.step(5 if env.vy < 0 else 2)
 		assert(env.grounded and env.y == env.surface(i + 1))
 		assert(env.x >= env.ground[i + 1][0] + 18)
 	while not env.is_terminal():

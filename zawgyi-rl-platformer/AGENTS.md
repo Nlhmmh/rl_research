@@ -25,6 +25,10 @@ Paths here are relative to the game directory, `zawgyi-rl-platformer/`.
   Render simulation state. Keep camera, animation and UI out of simulation.
   Preserve explicit 1/60 s steps and independent resets in every path.
   Human Play has unlimited time. Classic AI stops on goal, fall or step 1,200. Combat-v1 allows 6,000 steps.
+- Human Play selects `Sim.new(Sim.STORY, Sim.HUMAN_V2)`. Keep held jump,
+  release cuts, grace windows and faster casts on that profile. Keep the
+  default story constructor compatible with combat-v1. Run the full-hold
+  route and simultaneous jump/cast checks in `tests/game.gd` after changes.
 - Keep Chapter I hazards in `godot-game/scripts/forest_hazards.gd` and their
   presentation in `godot-game/scripts/hazard_view.gd`. Only story creates
   hazard state. Keep fixed-tick patrols in `scripts/forest_patrol.gd` and

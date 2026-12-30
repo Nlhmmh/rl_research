@@ -13,6 +13,7 @@ const SPIRIT := Color("B9E8FF")
 
 var tier := Fx.MEDIUM
 var reduced := false
+var casting := false
 
 var _run_dust: CPUParticles2D
 var _burst: CPUParticles2D
@@ -133,6 +134,7 @@ func staff_tip(tip: Vector2 = STAFF_TIP) -> void:
 	_sparks.position = tip
 
 func present(pos: Vector2, facing: float, grounded: bool, moving: bool, rising: bool, falling: bool, budget: float) -> void:
+	casting = false
 	position = pos
 	staff_tip(Vector2(STAFF_TIP.x * facing, STAFF_TIP.y))
 	_run_dust.position = Vector2(-facing * 4.0, 0)
@@ -179,6 +181,7 @@ func squash_on(hero: Node2D, amount: float) -> void:
 	_squash_tween.tween_property(hero, "scale", base, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func reset_effects() -> void:
+	casting = false
 	_run_dust.emitting = false
 	_trail.emitting = false
 	_burst.emitting = false
@@ -192,5 +195,5 @@ func _process(delta: float) -> void:
 	_time += delta
 	if not reduced:
 		var pulse := 0.5 + 0.5 * sin(_time * 2.4)
-		_staff_glow.modulate.a = (0.32 + 0.22 * pulse) * Fx.glow_alpha(tier)
+		_staff_glow.modulate.a = (0.92 if casting else 0.32 + 0.22 * pulse) * Fx.glow_alpha(tier)
 		_staff_glow.scale = Vector2.ONE * (0.36 + 0.07 * pulse)

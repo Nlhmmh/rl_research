@@ -40,9 +40,11 @@ func sync(enemy: Patrol, left: float, right: float, reduced: bool) -> void:
 	if not visible:
 		return
 	position = enemy.at
-	var flash := 1.0 - smoothstep(0, 9, age_since_hit)
+	var flash := 1.0 - smoothstep(3, 10, age_since_hit)
 	if not reduced:
-		position.x += enemy.hit_direction * 4 * flash
+		position.x += enemy.hit_direction * 5 * flash * smoothstep(1, 4, age_since_hit)
+		if enemy.hp == 0:
+			position.y -= 7 * (1 - fade)
 	if sprite.material:
 		sprite.set_instance_shader_parameter("bolt_flash", flash * (0.35 if reduced else 0.9))
 		sprite.set_instance_shader_parameter("fade", fade)
@@ -55,6 +57,9 @@ func sync(enemy: Patrol, left: float, right: float, reduced: bool) -> void:
 		age = enemy.raise_age
 	elif moving or enemy.state == Patrol.State.PATROL:
 		pose = &"fly" if enemy.flying else &"slither"
+	# Hold only the struck sprite for two ticks. Contact keeps moving.
+	if not reduced and age_since_hit <= 2:
+		return
 	if sprite.animation != pose:
 		sprite.animation = pose
 	var frames := sprite.sprite_frames

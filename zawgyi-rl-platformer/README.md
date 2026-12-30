@@ -72,7 +72,9 @@ export GODOT=godot  # When Godot 4.8 is on PATH
   Falls preserve completed meetings and trials. A chapter restart resets both.
   Reduced motion keeps the bird perched and reveals whole lines immediately.
 - **Play Game** uses A/D or arrows to move and W, Up or Space to jump.
-  Hold a direction while jumping. Touch controls appear on touch devices and Web.
+  Hold a direction and Jump through ascent for wide gaps. Release Jump
+  early for a shorter hop. Release and press again for each jump. You can
+  press just before landing or shortly after leaving a ledge. Touch controls appear on touch devices and Web.
   P or Escape pauses and resumes. R restarts the chapter and clears shrines.
   Cross a shrine on solid ground to activate it. Jump over thorn bushes. Keep
   running across cracked ledges and jump before they break (0.8 seconds).
@@ -84,7 +86,9 @@ export GODOT=godot  # When Godot 4.8 is on PATH
 - **Arcane Bolt** unlocks after the first Tay Yi conversation. Tap the staff
   beside Jump, press F or use the west face button (Xbox X, PlayStation Square).
   Each press fires once in the direction you face. You can move and jump
-  while casting. The ring clears after 0.6 seconds. Spirits take two hits
+  while casting. For high Spirits, try jumping and casting together.
+  The bolt leaves the staff after 0.15 seconds. A press in the final
+  0.1 seconds of cooldown queues the next cast. The ring clears after 0.6 seconds. Spirits take two hits
   and Nagas take three. Retries restore enemies and keep the ability.
   The Guardian and environmental hazards are immune.
 - **Forest enemies** turn to face you. Nagas hold their ground and

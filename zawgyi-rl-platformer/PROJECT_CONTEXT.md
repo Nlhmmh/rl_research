@@ -244,7 +244,7 @@ platforms. Adjacent sections share a safe platform. The table lists world x coor
 At 3 px per tick the point at Zawgyi's feet rises 87.75 px and returns
 to level ground after 53 ticks (159 px). Story gaps span 55–118 px.
 `tests/game.gd` runs all gap jumps with takeoffs 18–20 px before the lip and
-at least 18 px of landing margin. Continuous forward movement takes 3683
+at least 18 px of landing margin. Continuous forward movement takes 3684
 steps (61.4 seconds in the deterministic route check). Stops and retries determine actual player time.
 
 `scripts/story_forest.gd` owns a fresh set of three `scenes/checkpoint.tscn`
@@ -433,7 +433,7 @@ The first Tay Yi conversation unlocks the attack and shows a localized hint.
 Checkpoint retries preserve the unlock and reset patrols, HP, shots and cooldown.
 The Guardian and hazards are outside the damage target list.
 
-`scripts/arcane_bolt.gd` captures facing at activation. After 12 ticks the
+`scripts/arcane_bolt.gd` captures facing at activation. After 9 ticks in Human Play (20 fps) or 12 in combat-v1 (16 fps) the
 staff thrust releases one horizontal bolt on frame four. It travels 7.5 px
 per tick (450 px/s) for up to 410 px beyond the muzzle. The next activation
 is available 36 ticks after the previous one. A horizontal sweep includes
@@ -542,6 +542,18 @@ goal completion and step efficiency must be checked separately.
 
 ## 7. Input and controls
 
+Human Play selects `forest_story-human-v2` via `Sim.new(Sim.STORY, Sim.HUMAN_V2)`.
+At 60 Hz, velocity approaches the target by 60 px/s per tick or zero by
+90 px/s per tick. Reversing discards the previous direction first.
+`jump_held` detects a new press. `jump_buffer` lasts nine ticks including
+the press. `coyote_ticks` allows seven ticks after walking off support.
+Takeoff consumes both. Release limits ascent to 180 px/s before gravity.
+Hold through ascent for the full arc. `attack_buffer` queues one press
+when cooldown is at most six ticks. Pause, encounters, death and retries
+clear input state. These fields are local to human simulation. Python
+continues to use the default classic and combat-v1 constructors with
+unchanged actions, observations, timing and rewards.
+
 Runtime InputMap actions (`controls.gd`): `move_left` [A,←],
 `move_right` [D,→], `leap` [W,↑,Space], `pause_game` [P,Esc], `restart` [R].
 Hold a direction while jumping for sideways jumps. `controls.action()`
@@ -554,8 +566,8 @@ Touch (`touch_pad.gd`): custom-drawn discs (no StyleBox); hit
 rect = diameter+12, visuals centred. Left/right and attack 102px, leap 126px visible
 (scaled to fit safe width and by `clamp(pads.h/540,1,1.35)` via `set_diameters()` on resize,
 hit = diameter+12); leap disc bottom-right with breathe glow, activation
-ripple + particles on fresh press only; fresh press vibrates handheld 28ms for movement or 35ms for leap
-unless reduced motion. Successful bolt releases trigger a 35ms pulse and
+ripple + particles on fresh press only; movement presses vibrate for 28 ms and successful jumps for 35 ms
+unless motion is reduced. Accepted casts trigger a 35 ms pulse and
 a ripple unless motion is reduced. The ring tracks cooldown. Touch tracking is by screen-touch index against pad
 rects; released touches always clear pads. Touch controls appear on touch
 devices and web. The full-screen pads overlay is click-through
@@ -728,7 +740,7 @@ and ambient-loop volumes from snapshots. Sprite frames are built in code:
 Transition feedback fires only on real step edges and only when
 `_can_play()` (not headless ∧ speed==1 ∧ not intro): run-start dust, skid on
 vx sign flip, land burst+squash+shake when previous vy>300, jump burst+ring,
-gap-cleared chime, footstep every 14 grounded steps, falling whistle
+gap-cleared chime, footsteps on walk frames 1 and 3 in story and every 14 moving ground ticks in classic, falling whistle
 (≥10 airborne steps ∧ vy>20, once), episode-start on first step.
 
 ### 11.2 Responsive camera (`camera_controller.gd`, 203 lines, `ResponsiveCamera`)
@@ -741,10 +753,10 @@ the camera smooths in its own `_process` (own smoothing off, limits
 | Constant | Value |
 | --- | --- |
 | Hero height world | 82px; ratio by aspect/touch (below) |
-| Smoothing (pos/look/zoom) | 7.0 / 4.5 / 9.0, exponential `1−exp(−kΔ)` (Δ scaled by playback speed) |
-| Look-ahead | 0.125 × visible width while moving; never under reduced motion |
-| Dead zones | X 0.10 of visible width, Y 0.5 px tolerance |
-| Ground anchor | 0.78 screen fraction; refreshed only while grounded |
+| Smoothing (pos/look/zoom) | 11.0 / 4.5 / 9.0, exponential `1−exp(−kΔ)` (Δ scaled by playback speed) |
+| Look-ahead | 0.065 × visible width while moving, easing to zero at rest; never under reduced motion |
+| Dead zones | X 0.008 of visible width, Y 0.5 px tolerance |
+| Ground anchor | 0.78 screen fraction; holds through jumps and tracks drops beyond 24 px unless motion is reduced |
 | Victory zoom | ×1.12 over 0.9s smoothstep; cancelled by reduced motion/snap |
 | Min visible width | 460px |
 

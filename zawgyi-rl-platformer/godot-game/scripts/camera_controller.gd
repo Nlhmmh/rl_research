@@ -9,10 +9,10 @@ extends Camera2D
 
 const Sim = preload("res://scripts/environment.gd")
 const HERO_HEIGHT_WORLD := 82.0
-const POSITION_SMOOTHING_SPEED := 7.0
-const LOOK_AHEAD_FRACTION := 0.125
+const POSITION_SMOOTHING_SPEED := 11.0
+const LOOK_AHEAD_FRACTION := 0.065
 const LOOK_SMOOTHING_SPEED := 4.5
-const DEAD_ZONE_X_FRACTION := 0.10
+const DEAD_ZONE_X_FRACTION := 0.008
 const GROUND_SCREEN_FRACTION := 0.78
 const VICTORY_ZOOM_MULTIPLIER := 1.12
 const VICTORY_ZOOM_DURATION := 0.9
@@ -166,6 +166,9 @@ func _desired_position(snap: bool) -> Vector2:
 	var vis := visible_size()
 	if snap or _grounded:
 		_anchor_y = _ground_anchor_y()
+	elif not _reduced_motion:
+		# Hold the takeoff horizon through normal arcs, then follow deep drops.
+		_anchor_y = maxf(_anchor_y, _ground_anchor_y() - 24.0)
 	var desired := Vector2(_target_feet.x + _look, _anchor_y)
 	return _clamp_to_world(desired, vis)
 
@@ -188,9 +191,9 @@ func _process(delta: float) -> void:
 	if _frozen or not _has_target:
 		return
 	var vis := visible_size()
-	if not _reduced_motion and _target_vx != 0.0:
+	if not _reduced_motion:
 		_look_target = LOOK_AHEAD_FRACTION * vis.x * signf(_target_vx)
-	elif _reduced_motion:
+	else:
 		_look_target = 0.0
 	var scaled_delta := delta * _speed_multiplier
 	_look = lerpf(_look, _look_target, 1.0 - exp(-LOOK_SMOOTHING_SPEED * scaled_delta))

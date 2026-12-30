@@ -76,12 +76,49 @@ var world_width := WIDTH
 var goal := GOAL
 
 
-func _init(layout: String = CLASSIC) -> void:
+const HUMAN_V2 := "forest_story-human-v2"
+var profile := ""
+var coyote_ticks := 0
+var jump_buffer := 0
+var jump_held := false
+var attack_buffer := 0
+
+func clear_inputs() -> void:
+	jump_buffer = 0
+	attack_buffer = 0
+	jump_held = false
+	coyote_ticks = 0
+
+func _human_motion(target: float, jump: bool) -> void:
+	if target * vx < 0:
+		vx = 0
+	vx = move_toward(vx, target, 90.0 if target == 0 else 60.0)
+	if jump and not jump_held:
+		jump_buffer = 9
+	else:
+		jump_buffer = maxi(0, jump_buffer - 1)
+	if grounded:
+		coyote_ticks = 7
+	if jump_buffer > 0 and coyote_ticks > 0:
+		vy = -390.0
+		jump_buffer = 0
+		coyote_ticks = 0
+	else:
+		if not grounded:
+			coyote_ticks = maxi(0, coyote_ticks - 1)
+		if not jump and vy < -180:
+			vy = -180
+		vy += 900 * DT
+	jump_held = jump
+
+func _init(layout: String = CLASSIC, version: String = "") -> void:
 	assert(layout in [CLASSIC, STORY])
 	if layout == STORY:
 		level = STORY
+		profile = version
 		ground = STORY_GROUND
 		hazards = Hazards.new(ground)
+		hazards.bolt.fast_cast = profile == HUMAN_V2
 		world_width = ground.back()[1]
 		goal = STORY_GOAL
 		timed = false
@@ -93,6 +130,7 @@ func surface(index: int) -> float:
 
 func reset(_seed: int = 0) -> void:
 	if hazards:
+		clear_inputs()
 		hazards.reset()
 		hazards.bolt.unlocked = combat_bridge
 	x = SPAWN
@@ -112,6 +150,7 @@ func reset(_seed: int = 0) -> void:
 # Keep elapsed steps and reward high-water marks across human retries.
 func respawn(feet: Vector2) -> void:
 	assert(level == STORY and reason == "Fall")
+	clear_inputs()
 	hazards.reset()
 	x = feet.x
 	y = feet.y
@@ -136,8 +175,16 @@ func step(action: int) -> void:
 	var old_x := x
 	var old_y := y
 	var walking := grounded
-	vx = [0, -1, 1][action % 3] * SPEED
-	vy = -390.0 if grounded and action >= 3 else vy + 900 * DT
+	var target: float = [0, -1, 1][action % 3] * SPEED
+	if profile == HUMAN_V2:
+		_human_motion(target, action >= 3)
+		if attack and hazards.bolt.unlocked and hazards.bolt.cooldown <= 6:
+			attack_buffer = 6
+		attack = attack_buffer > 0 and hazards.bolt.cooldown <= 1
+		attack_buffer = 0 if attack else maxi(0, attack_buffer - 1)
+	else:
+		vx = target
+		vy = -390.0 if grounded and action >= 3 else vy + 900 * DT
 	x = clampf(x + vx * DT, 0, world_width)
 	y += vy * DT
 	hazard_hit = hazards != null and hazards.advance(Vector2(old_x, old_y), Vector2(x, y), DT, attack, SPEED * 2.5 * DT)
