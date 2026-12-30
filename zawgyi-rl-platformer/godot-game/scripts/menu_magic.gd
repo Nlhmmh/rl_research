@@ -2,13 +2,13 @@ extends Control
 
 const Fantasy = preload("res://scripts/fantasy.gd")
 const Type = preload("res://scripts/menu_type.gd")
-const PLAY_PERIOD := 4.8
-const WATCH_PERIOD := 5.6
+const PLAY_PERIOD := 3.6
+const WATCH_PERIOD := 4.4
 const FLOAT_PERIOD := 3.2
 const AURA_PERIOD := 3.8
 const SWEEP_PERIOD := 6.1
 const SWEEP_DURATION := 0.86
-const FLOAT_DISTANCE := 3.0
+const FLOAT_DISTANCE := 5.0
 const DUST_COUNT := 10
 
 class Mote:
@@ -101,9 +101,10 @@ func _process(delta: float) -> void:
 
 func _pose() -> void:
 	var wave := sin(TAU * clock / PLAY_PERIOD) if primary else sin(TAU * clock / WATCH_PERIOD + 1.8)
-	var lift := lerpf(2.4, 3.0, light) if primary else lerpf(1.6, 2.0, light)
+	var lift := lerpf(2.5, 5.0 if primary else 4.0, light)
 	carrier.position.y = entrance - wave * lift
-	scale = Vector2.ONE * compression
+	var breath := (wave + 1.0) * 0.5 * lerpf(0.01, 0.027 if primary else 0.015, light)
+	scale = Vector2.ONE * compression * (1.0 + breath)
 
 
 func _draw() -> void:

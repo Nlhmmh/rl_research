@@ -34,7 +34,7 @@ func build(screen: Fantasy, hud: Control, play: Callable, sound: Callable,
 	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	emblem.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	emblem.mouse_filter = MOUSE_FILTER_IGNORE
-	_float(crest, emblem, 3.3, 5.2, 8)
+	_float(crest, emblem, 5.0, 5.2, 8)
 	ui.appear(crest, 0.2, 0.55)
 	if not ui.reduced:
 		_sparks(crest)
@@ -44,7 +44,7 @@ func build(screen: Fantasy, hud: Control, play: Callable, sound: Callable,
 	var title := Type.new("ZAWGYI", 40 if my else 53, Type.DISPLAY, 700 if my else 600)
 	title.custom_minimum_size.y = maxf(title.custom_minimum_size.y, 51)
 	title.modulate = Type.TITLE
-	_brand(center, title, 1.3, 7.1)
+	_brand(center, title, 2.0, 7.1)
 	ui.appear(title, 0.35, 0.5)
 	if not ui.reduced:
 		var sheen := ShaderMaterial.new()
@@ -68,7 +68,7 @@ func build(screen: Fantasy, hud: Control, play: Callable, sound: Callable,
 		glint.tween_property(ornament, "self_modulate", Color.WHITE, 2.35)
 	var subtitle := Type.new("Quest for the Philosopher's Stone", 16 if my else 20, Type.SERIF, 400 if my else 500)
 	subtitle.modulate = Type.MUTED
-	_brand(center, subtitle, 0.85, 6.2)
+	_brand(center, subtitle, 1.1, 6.2)
 	ui.appear(subtitle, 0.45, 0.45)
 	_space(center, 17)
 	for ai in [false, true]:

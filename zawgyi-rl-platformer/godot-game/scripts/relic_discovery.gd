@@ -15,8 +15,8 @@ const Awakening = preload("res://scripts/awakening.gd")
 @export var slots: Array[String] = ["Forest", "River", "Mountain"]
 @export var count := "1 of 3 Sacred Relics Discovered"
 @export var resonance: AudioStream = preload("res://assets/audio/effects/zawgyi_stone_hum_loop.mp3")
-@export var sparkle: AudioStream = preload("res://assets/audio/effects/zawgyi_victory_magic_sparkle.mp3")
-@export var pickup: AudioStream = preload("res://assets/audio/effects/zawgyi_stone_pickup.mp3")
+@export var sparkle: AudioStream = preload("res://assets/audio/sfx/progression/relic-reveal.wav")
+@export var pickup: AudioStream = preload("res://assets/audio/sfx/progression/relic-acquired.wav")
 @export var reveal_seconds := 3.0
 @export var flight_seconds := 2.0
 @export var framing := Vector2(-42, -72)
@@ -42,7 +42,9 @@ func _ready() -> void:
 	super()
 	ceremony = marker("Ceremony", standing)
 	focus = marker("Framing", framing)
+	hum.bus = &"Sound Effects"
 	add_child(hum)
+	cue.bus = &"Sound Effects"
 	add_child(cue)
 	hum.stream = resonance
 
@@ -122,7 +124,7 @@ func _register() -> void:
 
 func _arrival() -> void:
 	_register()
-	_sound(pickup, 0.9)
+	_sound(pickup, 0.58)
 	_pulse(26, true)
 	if not reduced:
 		camera.offset.y = -1.6
@@ -135,7 +137,7 @@ func _present() -> void:
 	settle()
 	dialogue.hide()
 	awaiting_continue = true
-	_sound(sparkle, 0.34, 1.16)
+	# Keep the acquisition cue playing through the reward panel.
 	reward_requested.emit()
 
 func wisdom() -> void:

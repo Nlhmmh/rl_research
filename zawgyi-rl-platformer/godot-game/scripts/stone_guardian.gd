@@ -7,7 +7,7 @@ const Fantasy = preload("res://scripts/fantasy.gd")
 const Intro = preload("res://scripts/awakening.gd")
 const Actor = preload("res://scripts/forest_actor.gd")
 const PORTRAIT := preload("res://assets/characters/stone-guardian/stone-guardian-base.png")
-const HUM := preload("res://assets/audio/effects/zawgyi_stone_hum_loop.mp3")
+const HUM := preload("res://assets/audio/sfx/progression/guardian-awaken.wav")
 enum State { DORMANT, AWAKENING, IDLE, DIALOGUE, COMPLETED }
 @export var approach := 220.0
 @export var shake := 1.4
@@ -25,6 +25,7 @@ var hum := AudioStreamPlayer.new()
 func _ready() -> void:
 	actor.modulate = Color("88877d")
 	hum.stream = HUM
+	hum.bus = &"Sound Effects"
 	add_child(hum)
 
 func ready_for(x: float) -> bool:
@@ -76,7 +77,7 @@ func start(forest: Node, ui: Fantasy, gain: float) -> void:
 func _wake(gain: float) -> void:
 	actor.play(&"awaken")
 	if gain > 0:
-		hum.volume_linear = gain * 0.24
+		hum.volume_linear = gain * 0.45
 		hum.play()
 
 func _rumble(t: float) -> void:

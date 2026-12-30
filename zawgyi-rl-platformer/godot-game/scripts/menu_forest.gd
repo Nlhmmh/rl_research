@@ -12,6 +12,8 @@ const DUST := 16
 const LEAVES := 4
 const EMBERS := 10
 var random := RandomNumberGenerator.new()
+var drift := 0.0
+var cover_scale := 1.0
 var burst := -5.0
 var burst_origin := STONE
 var glow := GradientTexture2D.new()
@@ -61,7 +63,8 @@ func build(ui: Fantasy) -> void:
 		var cover := maxf(ui.size.x / ART.x, ui.size.y / ART.y)
 		position = ui.size * 0.5 - ART * 0.5
 		pivot_offset = ART * 0.5
-		scale = Vector2.ONE * cover
+		cover_scale = cover
+		scale = Vector2.ONE * cover * (1.0 if ui.reduced else 1.015)
 	ui.resized.connect(fit)
 	fit.call()
 	set_process(not ui.reduced)
@@ -124,6 +127,10 @@ func _reset(m: Mote) -> void:
 
 
 func _process(delta: float) -> void:
+	drift += delta * TAU / 24.0
+	# Transform the whole illustration, shader and mote field together.
+	scale = Vector2.ONE * cover_scale * (1.015 + 0.005 * sin(drift))
+	position = (get_parent().size - ART) * 0.5 + cover_scale * Vector2(4 * sin(drift), 2 * cos(drift))
 	for m in motes:
 		m.age += delta
 		if m.age >= m.life:

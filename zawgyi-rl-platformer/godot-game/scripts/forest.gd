@@ -80,7 +80,6 @@ var _steps_since_grounded := 0
 var _steps_since_footstep := 0
 var _whistled := false
 var _episode_started := false
-var _effects_db := 0.0
 var terrain: TerrainRenderer
 
 # Ravine falling-death presentation state (presentation only).
@@ -138,6 +137,9 @@ var guardian: Node2D
 var traps: HazardView
 const Atmosphere = preload("res://scripts/forest_atmosphere.gd")
 var atmosphere: Atmosphere
+var wind: AudioStreamPlayer
+var falls: AudioStreamPlayer2D
+var mix_rng := RandomNumberGenerator.new()
 var checkpoints: StoryForest
 var veil: ColorRect
 const ImpactFeedbackController = preload("res://scripts/impact_feedback_controller.gd")
@@ -212,6 +214,7 @@ func _ready() -> void:
 			add_child(atmosphere)
 			move_child(atmosphere, $Platforms.get_index())
 			atmosphere.setup(layout, checkpoints, discovery.position)
+			_setup_story_audio()
 		stone.hide()
 		stone_fx.hide()
 		stone_fx.process_mode = PROCESS_MODE_DISABLED
@@ -241,8 +244,14 @@ func _ready() -> void:
 		magic.setup(hero, layout.hazards.bolt)
 	hero.frame_changed.connect(align_feet)
 	_build_fall_death_fx()
+	for name_id in SFX_PLAYERS:
+		_sfx(name_id).bus = &"Sound Effects"
 	for name_id in LOOP_PLAYERS:
-		(_sfx(name_id).stream as AudioStreamMP3).loop = true
+		var player := _sfx(name_id)
+		player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		player.bus = &"Ambience"
+		if player.stream is AudioStreamMP3:
+			player.stream.loop = true
 	apply_effects(effects_tier, reduced_motion)
 
 ## Quality + accessibility entry point. main.gd calls this whenever the
@@ -311,7 +320,7 @@ func camera_visible_size() -> Vector2:
 func align_feet() -> void:
 	if _intro_active and hero.animation == &"walk" and hero.frame in [1, 3]:
 		var step := _sfx("Footstep")
-		step.volume_db = _effects_db - 12.0
+		step.volume_db = -12.0
 		step.play()
 	elif magic and hero.animation == &"walk" and hero.frame in [1, 3]:
 		_play_sfx("Footstep")
@@ -326,32 +335,70 @@ func _can_play() -> bool:
 
 func _play_sfx(name_id: String) -> void:
 	if _can_play():
-		_sfx(name_id).play()
+		var player := _sfx(name_id)
+		if name_id in ["Jump", "Land", "BoltCast", "BoltImpact"]:
+			player.pitch_scale = mix_rng.randf_range(0.96, 1.04)
+		player.play()
+
+func _setup_story_audio() -> void:
+	$BirdsLoop.stream = preload("res://assets/audio/ambience/ambience-forest.ogg")
+	$BoltCast.stream = preload("res://assets/audio/sfx/combat/arcane-bolt-cast.wav")
+	$BoltCast.volume_db = -4
+	$BoltImpact.stream = preload("res://assets/audio/sfx/combat/arcane-bolt-impact.wav")
+	$BoltImpact.volume_db = -9
+	$EnemyDefeat.stream = preload("res://assets/audio/sfx/enemies/enemy-defeat.wav")
+	wind = AudioStreamPlayer.new()
+	falls = AudioStreamPlayer2D.new()
+	wind.stream = preload("res://assets/audio/ambience/ambience-wind.ogg")
+	wind.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+	wind.bus = &"Ambience"
+	wind.volume_linear = 0
+	add_child(wind)
+	wind.play()
+	falls.stream = preload("res://assets/audio/ambience/ambience-waterfall.ogg")
+	falls.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+	falls.bus = &"Ambience"
+	falls.max_distance = 1200
+	falls.volume_linear = 0
+	add_child(falls)
+	falls.play()
+
+func _update_ambience(delta: float) -> void:
+	if not falls:
+		return
+	var blend := 1.0 - exp(-delta * 2.5)
+	wind.volume_linear = lerpf(wind.volume_linear, Atmosphere.profile(hero.position.x).x * 0.13, blend)
+	# Project the actual parallax ribbons into the hero's world, including mirrored sheets.
+	var inverse := get_canvas_transform().affine_inverse()
+	var nearest := FALLS_RANGE
+	var source := falls.position
+	for puff in atmosphere.splashes:
+		var point := inverse * puff.get_global_transform_with_canvas().origin
+		var distance := absf(point.x - hero.position.x)
+		if distance < nearest:
+			nearest = distance
+			source = point
+	falls.position = falls.position.lerp(source, blend)
+	var level := 0.45 * (1.0 - smoothstep(0, FALLS_RANGE, nearest))
+	falls.volume_linear = lerpf(falls.volume_linear, level, blend)
 
 func _set_loop_volumes(hero_x: float) -> void:
-	# Ambient loops are presentation only: birds always faintly, waterfall
-	# and stone hum fade in with proximity. Volumes ride the effects volume
-	# already applied by main.gd (_audio), so only the proximity term is set.
-	_sfx("BirdsLoop").volume_db = -24.0 + _effects_db
-	var falls_near := 0.0
-	for fall_x in FALLS_X:
-		falls_near = maxf(falls_near, clampf(1.0 - absf(hero_x - fall_x) / FALLS_RANGE, 0.0, 1.0))
-	if checkpoints:
-		falls_near = maxf(falls_near, clampf(1.0 - absf(hero_x - 4650) / 940, 0, 1))
-	_sfx("WaterfallLoop").volume_db = lerpf(-30.0, -10.0, falls_near) + _effects_db
+	_sfx("BirdsLoop").volume_db = -15.0 if atmosphere else -24.0
+	if not atmosphere:
+		var falls_near := 0.0
+		for fall_x in FALLS_X:
+			falls_near = maxf(falls_near, clampf(1.0 - absf(hero_x - fall_x) / FALLS_RANGE, 0.0, 1.0))
+		_sfx("WaterfallLoop").volume_db = lerpf(-30.0, -10.0, falls_near)
 	var stone_near := clampf(1.0 - absf(hero_x - layout.goal) / STONE_HUM_RANGE, 0.0, 1.0)
 	if checkpoints:
 		stone_near = maxf(stone_near, 0.45 * smoothstep(5705, 7848, hero_x))
-	_sfx("StoneHumLoop").volume_db = lerpf(-30.0, -12.0, stone_near) + _effects_db
-
-func set_effects_volume(db: float) -> void:
-	_effects_db = db
-	if is_node_ready():
-		_set_loop_volumes(hero.position.x)
+	_sfx("StoneHumLoop").volume_db = lerpf(-30.0, -12.0, stone_near)
 
 func _start_loops(hero_x: float) -> void:
 	_set_loop_volumes(hero_x)
 	for name_id in LOOP_PLAYERS:
+		if atmosphere and name_id == "WaterfallLoop":
+			continue
 		if not _sfx(name_id).playing and DisplayServer.get_name() != "headless":
 			_sfx(name_id).play()
 
@@ -367,7 +414,7 @@ func set_intro_active(on: bool) -> void:
 	else:
 		walk_in(1.0)
 		_sfx("Footstep").stop()
-		_sfx("Footstep").volume_db = _effects_db
+		_sfx("Footstep").volume_db = 0.0
 
 func walk_in(progress: float) -> void:
 	# Recompute the visible edge on resize. Brake over the final fifth.
@@ -453,13 +500,13 @@ func death_cause(reason: String) -> String:
 
 func _rock_landed() -> void:
 	_land_offset = 0
-	impact.rock_landed(_effects_db, reduced_motion)
+	impact.rock_landed(0.0, reduced_motion)
 
 
 func _slab_event(collapse: bool) -> void:
 	if collapse:
 		_land_offset = 0
-	impact.slab(collapse, _effects_db, reduced_motion)
+	impact.slab(collapse, 0.0, reduced_motion)
 
 
 func clear_impact() -> void:
@@ -486,7 +533,7 @@ func _begin_fall_death(env: Sim) -> void:
 	if impact:
 		_land_offset = 0
 		hero_fx.reset_effects()
-		impact.begin(traps, reduced_motion, _effects_db)
+		impact.begin(traps, reduced_motion, 0.0)
 	if reduced_motion and (not impact or not env.hazard_hit):
 		return
 	# Backup the hero transform so restart/cancel can restore it.
@@ -656,6 +703,7 @@ func _update_fall_death(delta: float) -> void:
 		_fall_death_active = false
 
 func _process(delta: float) -> void:
+	_update_ambience(delta)
 	if impact:
 		impact.advance(delta)
 	if _land_offset != 0.0:
@@ -734,7 +782,7 @@ func render(env: Sim) -> void:
 				_play_sfx("EnemyDefeat")
 	if traps:
 		traps.sync(env.steps, camera.get_screen_center_position().x,
-			view.x, reduced_motion, _effects_db, _can_play() and not env.is_terminal())
+			view.x, reduced_motion, 0.0, _can_play() and not env.is_terminal())
 	if checkpoints:
 		ambience.position.x = clampf(camera.position.x - Sim.WIDTH / 2, 0, layout.world_width - Sim.WIDTH)
 	if not _fall_death_active:

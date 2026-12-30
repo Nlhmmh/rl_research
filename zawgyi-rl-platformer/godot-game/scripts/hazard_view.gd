@@ -16,9 +16,7 @@ const SLAB := preload("res://assets/traps/forest/trap-crumbling-platform.png")
 const BREAKING := preload("res://assets/traps/forest/trap-crumbling-destroy.png")
 const ROCK := preload("res://assets/traps/forest/trap-falling-boulder.png")
 const CHIPS := preload("res://assets/traps/forest/trap-rock-debris.png")
-const CRACK := preload("res://assets/audio/effects/zawgyi_footstep.mp3")
 const RUMBLE := preload("res://assets/audio/effects/zawgyi_skid.mp3")
-const IMPACT := preload("res://assets/audio/effects/zawgyi_land.mp3")
 const CHUNK_COUNT := 7
 
 signal rock_landed
@@ -32,6 +30,7 @@ var reduced := false
 var left := 0.0
 var right := 0.0
 var previous_step := -1
+var alert_after := 0
 var last_enemy_tick := -1
 var contact_time := 0.0
 var contact_rock := H.Trap.new()
@@ -45,10 +44,11 @@ func _init(model: H) -> void:
 		enemies.append(view)
 	z_index = 3
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	voice.bus = &"Sound Effects"
 	add_child(voice)
+	warning.bus = &"Sound Effects"
 	add_child(warning)
-	warning.stream = preload("res://assets/audio/effects/zawgyi_victory_magic_sparkle.mp3")
-	warning.pitch_scale = 0.8
+	warning.volume_db = -9
 	vine_material.shader = SWAY
 	for i in state.thorns.size():
 		var bush := state.thorns[i]
@@ -88,15 +88,20 @@ func sync(step: int, centre: float, width: float, still: bool, db: float, audibl
 	left = centre - width / 2 - H.SPAN
 	right = centre + width / 2 + H.SPAN
 	var tick := state.enemies[0].tick
-	if warning.playing and (not audible or tick < last_enemy_tick or warning.get_playback_position() >= 0.32):
+	if tick < last_enemy_tick:
+		alert_after = 0
+	if warning.playing and (not audible or tick < last_enemy_tick):
 		warning.stop()
 	for i in enemies.size():
 		enemies[i].sync(state.enemies[i], left, right, still)
 		var enemy := state.enemies[i]
 		var age := H.Patrol.WARNING_PERIOD - enemy.warning_left
-		if enemy.hp > 0 and enemy.flying and age < 6 and tick - age > last_enemy_tick and enemies[i].visible:
-			if audible and not warning.playing:
-				warning.volume_db = db - 12
+		if enemy.hp > 0 and enemy.state == H.Patrol.State.DETECT and age < 6 and tick - age > last_enemy_tick and enemies[i].visible:
+			if audible and tick >= alert_after and not warning.playing:
+				alert_after = tick + 120
+				warning.stream = preload("res://assets/audio/sfx/enemies/forest-spirit-alert.wav") if enemy.flying else preload("res://assets/audio/sfx/enemies/naga-alert.wav")
+				warning.pitch_scale = randf_range(0.96, 1.04)
+				warning.volume_db = db - 9
 				warning.play()
 	last_enemy_tick = tick
 	if reduced != still:

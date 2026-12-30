@@ -60,6 +60,7 @@ func start(ui: Fantasy, sequence: Array, effects: float) -> void:
 		title.modulate.a = 0
 	safe.resized.connect(_layout)
 	_layout()
+	cue.bus = &"Sound Effects"
 	add_child(cue)
 	gain = effects * 0.24
 	_next()

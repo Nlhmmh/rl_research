@@ -22,8 +22,7 @@ untouched; every effect consumes env snapshots/transitions from
 Existing assets reused: separated parallax layers (below),
 grass-platform tiles, Zawgyi/victory/defeat sheets, stone sheet, pickup +
 `zawgyi_victory_magic_sparkle.mp3` + `zawgyi_victory_fanfare.mp3`
-(pre-existing, previously unreferenced). No new audio files were added;
-ambient forest/wind/waterfall loops remain a documented gap below.
+(pre-existing, previously unreferenced). For the current forest, wind and waterfall loops, see [Chapter I audio](AUDIO.md).
 
 ## Real parallax layers (implemented)
 

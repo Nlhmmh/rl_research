@@ -90,7 +90,6 @@ var web_input: JavaScriptObject
 var web_selected: JavaScriptObject
 var web_loaded: JavaScriptObject
 var web_reader: JavaScriptObject
-const FOREST_SFX := ["BoltCast", "BoltImpact", "EnemyDefeat", "Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "Land", "Footstep", "Skid", "Fall", "Timeout", "FallingWhistle", "GapCleared", "EpisodeStart"]
 const FOREST_AUDIO := ["BoltCast", "BoltImpact", "EnemyDefeat", "Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "Land", "Footstep", "Skid", "Fall", "Timeout", "FallingWhistle", "GapCleared", "EpisodeStart", "WaterfallLoop", "BirdsLoop", "StoneHumLoop"]
 var intro: ChapterIntro
 var intro_done := true
@@ -105,9 +104,21 @@ const LESSONS := [
 	["Arcane Bolt · F", "Arcane Bolt · X / □", "Tap the staff"],
 	["Hold Space + Right", "Hold A / × + Right", "Hold Jump + Right"],
 ]
-var music_fade: Tween
+const Atmosphere = preload("res://scripts/forest_atmosphere.gd")
+const MENU_TRACK = preload("res://assets/audio/zawgyi_himavanta_background_loop.mp3")
+const SCORE := [
+	preload("res://assets/audio/music/music-forest-entrance.ogg"),
+	preload("res://assets/audio/music/music-trial-courage.mp3"),
+	preload("res://assets/audio/music/music-trial-trust.mp3"),
+	preload("res://assets/audio/music/music-trial-determination.mp3"),
+	preload("res://assets/audio/music/music-sacred-sanctuary.mp3"),
+]
+var mix := preload("res://scripts/audio_mix.gd").new()
+# Seconds below -48 dB at the end of each score asset.
+const SCORE_TAIL := [0.0, 2.25, 1.08, 2.75, 1.87]
+var section_index := -1
 var chime_tween: Tween
-var _music_dipped := false
+
 var _input_hold := false
 var _hold_index := -1
 var _hold_key := -1
@@ -122,9 +133,12 @@ func _ready() -> void:
 	settings.load(settings_path)
 	TranslationServer.set_locale(settings.get_value("game", "language", "en"))
 	_sync_web_loading_preferences()
-	$Music.stream.loop = true
+	add_child(mix)
 	if DisplayServer.get_name() != "headless":
-		$Music.play()
+		mix.setup($Music)
+	else:
+		mix.set_process(false)
+	$Music.stream.loop = true
 	menu()
 
 
@@ -157,36 +171,24 @@ func _audio() -> void:
 	if is_instance_valid(banner_active):
 		banner_active.visible = not modal
 		banner_active.process_mode = PROCESS_MODE_DISABLED if suspended or modal else PROCESS_MODE_INHERIT
-	$Music.volume_db = _music_db()
+	mix.configure(settings, suspended, forest != null and not running and not story and not env.is_terminal())
 	if story:
 		story.process_mode = PROCESS_MODE_DISABLED if suspended else PROCESS_MODE_INHERIT
 	if encounter:
 		encounter.dialogue.cue.stream_paused = suspended
+		encounter.dialogue.vocal.stream_paused = suspended
 		encounter.dialogue.process_mode = PROCESS_MODE_DISABLED if suspended else PROCESS_MODE_INHERIT
 	if encounter is Discovery:
 		encounter.hum.stream_paused = suspended
 		encounter.cue.stream_paused = suspended
-	if not intro_done or ((story or encounter is Discovery) and _music_dipped):
-		$Music.volume_db = _music_db() - 7.0
 	if not forest and is_instance_valid(music):
 		var on: bool = settings.get_value("game", "music", true)
 		music.set_symbol("Music" if on else "Muted")
 		music.tooltip_text = tr("Music") + " · " + tr("Yes" if on else "No")
 		music.accessibility_name = music.tooltip_text
 	if forest:
-		var effects_db := linear_to_db(maxf(0.0001, settings.get_value("game", "effects", 1.0)))
-		for name_id in FOREST_SFX:
-			forest.get_node(name_id).volume_db = effects_db
-		if forest.has_method("set_effects_volume"):
-			forest.call("set_effects_volume", effects_db)
-	$Music.stream_paused = (
-		suspended
-		or not settings.get_value("game", "music", true)
-		or (forest != null and not running and not story)
-	)
-	if forest:
 		for name_id in FOREST_AUDIO:
-			forest.get_node(name_id).stream_paused = suspended
+			forest.get_node(name_id).stream_paused = mix.paused
 		forest.process_mode = (
 			PROCESS_MODE_DISABLED
 			if suspended or (not running and not env.is_terminal())
@@ -195,6 +197,8 @@ func _audio() -> void:
 
 
 func _clear_screen() -> void:
+	mix.clear_events()
+	section_index = -1
 	debug_run = false
 	_cancel_intro()
 	if web_reader:
@@ -309,6 +313,7 @@ func _group(preset: Control.LayoutPreset, horizontal := true, gap := Fantasy.GAP
 
 func menu() -> void:
 	_clear_screen()
+	mix.track(MENU_TRACK, -12)
 	watching = false
 	catalog = Catalog.new()
 	policy = Policy.new()
@@ -361,8 +366,9 @@ func _menu_play(ai: bool) -> void:
 
 func _show_story() -> void:
 	_clear_screen()
+	mix.track(SCORE[0], -9)
 	story = load("res://scripts/story_player.gd").new()
-	story.start(screen, load("res://scripts/opening_story.gd").SHOTS, settings.get_value("game", "effects", 1.0))
+	story.start(screen, load("res://scripts/opening_story.gd").SHOTS, 1.0)
 	if screen.reduced:
 		story.closing.connect(_restore_music.bind(true))
 	story.finished.connect(_story_finished, CONNECT_ONE_SHOT)
@@ -439,6 +445,7 @@ func play(ai: bool, checkpoint := -1) -> void:
 	forest.layout = env
 	add_child(forest)
 	if ai:
+		mix.track(MENU_TRACK, -12)
 		_spectator()
 	else:
 		var backdrop := screen.level_backdrop(hud)
@@ -721,6 +728,8 @@ func restart() -> void:
 
 
 func _reset_episode(start: bool, checkpoint := -1) -> void:
+	mix.clear_events()
+	section_index = -1
 	_dismiss()
 	_cancel_intro()
 	if forest:
@@ -761,6 +770,7 @@ func _reset_episode(start: bool, checkpoint := -1) -> void:
 	policy.values = []
 	started = start
 	running = start
+	_update_score()
 	tab = ""
 	if watching:
 		inspector.hide()
@@ -1001,7 +1011,23 @@ func _fall_death_pending() -> bool:
 	return forest.call("fall_death_in_progress")
 
 
+func _update_score() -> void:
+	if watching or not mix.enabled:
+		return
+	# Hysteresis keeps short backtracks inside the current musical phrase.
+	var next := maxi(0, section_index)
+	while next + 1 < SCORE.size() and env.x >= Atmosphere.STARTS[next + 1]:
+		next += 1
+	while next > 0 and env.x < Atmosphere.STARTS[next] - 120:
+		next -= 1
+	if next != section_index:
+		section_index = next
+		mix.track(SCORE[next], -9 if next == 0 else -17, SCORE_TAIL[next])
+
+
 func _physics_process(_delta: float) -> void:
+	if running and not suspended:
+		_update_score()
 	if running and not watching and not suspended and not chapter_done:
 		journey_ticks += 1
 	# The cinematic intro is presentation only: no simulation steps run during it.
@@ -1033,11 +1059,12 @@ func _physics_process(_delta: float) -> void:
 			_sync_attack()
 			_tutorial()
 		if not watching and forest.checkpoints.advance(env):
+			mix.accent(preload("res://assets/audio/sfx/progression/checkpoint-activate.wav"))
 			if forest.impact and not screen.reduced and not env.is_terminal():
 				forest.impact.pulse(18, true, true)
 			if trials_enabled:
 				_show_trial(forest.checkpoints.reached - 1, true)
-				_play_chime()
+				mix.accent(preload("res://assets/audio/sfx/progression/trial-complete.wav"), -10)
 		if env.is_terminal():
 			running = false
 			tab = ""
@@ -1054,6 +1081,9 @@ func _physics_process(_delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if mix.waiting_for_gesture and event.is_pressed() and not suspended:
+		mix.waiting_for_gesture = false
+		_audio()
 	if event is InputEventJoypadButton and event.pressed:
 		hint_device = Device.PAD
 	elif event is InputEventKey and event.pressed:
@@ -1332,7 +1362,7 @@ func _import_result(issue: String) -> void:
 
 
 func _exit_tree() -> void:
-	$Music.stop()
+	mix.stop_all()
 	if is_instance_valid(forest):
 		for name_id in FOREST_AUDIO:
 			forest.get_node(name_id).stop()
@@ -1364,38 +1394,20 @@ func _tutorial() -> void:
 	notice.text = tr(LESSONS[lesson][hint_device]) if lesson >= 0 else ""
 
 
-func _music_db() -> float:
-	return -12.0 + linear_to_db(maxf(0.0001, settings.get_value("game", "volume", 1.0)))
-
 func _dip_music() -> void:
-	var player := get_node_or_null("Music") as AudioStreamPlayer
-	if player == null:
-		return
-	if music_fade and music_fade.is_valid():
-		music_fade.kill()
-	_music_dipped = true
-	music_fade = create_tween()
-	music_fade.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	music_fade.tween_property(player, "volume_db", _music_db() - 7.0, 0.35)
+	mix.ducked = true
 
 func _restore_music(fade: bool) -> void:
-	if music_fade and music_fade.is_valid():
-		music_fade.kill()
-	music_fade = null
-	var player := get_node_or_null("Music") as AudioStreamPlayer
-	if player != null:
-		if fade and _music_dipped and player.volume_db < _music_db() - 0.05:
-			music_fade = create_tween()
-			music_fade.tween_property(player, "volume_db", _music_db(), 0.45)
-		else:
-			player.volume_db = _music_db()
-	_music_dipped = false
+	mix.ducked = false
+	if not fade:
+		mix.duck = 1.0
 
 func _play_chime() -> void:
 	if forest and is_instance_valid(forest) and forest.has_node("VictorySparkle") and not suspended:
 		var player := forest.get_node("VictorySparkle") as AudioStreamPlayer
-		if player:
-			player.stop()
+		if player and mix.enabled and not player.playing:
+			player.bus = &"UI"
+			player.volume_db = -10
 			player.play()
 
 func _begin_intro() -> void:
@@ -1484,7 +1496,8 @@ func _begin_tay() -> void:
 	encounter = Tay.new()
 	forest.add_child(encounter)
 	encounter.finished.connect(_conversation_finished, CONNECT_ONE_SHOT)
-	encounter.start(forest, screen, settings.get_value("game", "effects", 1.0), visits_finished)
+	_dip_music()
+	encounter.start(forest, screen, 1.0, visits_finished)
 
 func _begin_guardian() -> void:
 	if is_instance_valid(banner_active):
@@ -1497,7 +1510,8 @@ func _begin_guardian() -> void:
 	forest.prepare_encounter()
 	encounter = forest.guardian
 	encounter.finished.connect(_conversation_finished, CONNECT_ONE_SHOT)
-	encounter.start(forest, screen, settings.get_value("game", "effects", 1.0))
+	_dip_music()
+	encounter.start(forest, screen, 1.0)
 
 func _begin_discovery(altar: Discovery) -> void:
 	_input_hold = false
@@ -1509,11 +1523,10 @@ func _begin_discovery(altar: Discovery) -> void:
 	forest.prepare_encounter()
 	encounter = altar
 	altar.acquired.connect(_save_relic, CONNECT_ONE_SHOT)
-	altar.revealed.connect(_restore_music.bind(true), CONNECT_ONE_SHOT)
 	altar.reward_requested.connect(_show_relic, CONNECT_ONE_SHOT)
 	altar.finished.connect(_finish_discovery, CONNECT_ONE_SHOT)
 	_dip_music()
-	altar.start(forest, screen, settings.get_value("game", "effects", 1.0))
+	altar.start(forest, screen, 1.0)
 
 func _save_relic(id: String) -> void:
 	var key := "relic_" + id
@@ -1560,17 +1573,14 @@ func _begin_ending(altar: Discovery) -> void:
 	overlay.reduced = screen.reduced
 	$UI.add_child(overlay)
 	story = preload("res://scripts/story_player.gd").new()
-	story.start(overlay, preload("res://scripts/ending_story.gd").SHOTS, settings.get_value("game", "effects", 1.0))
+	story.start(overlay, preload("res://scripts/ending_story.gd").SHOTS, 1.0)
 	story.closing.connect(_fade_ending_music, CONNECT_ONE_SHOT)
 	story.finished.connect(_ending_finished.bind(overlay, altar), CONNECT_ONE_SHOT)
 	_audio()
 	_dip_music()
 
 func _fade_ending_music() -> void:
-	if music_fade and music_fade.is_valid():
-		music_fade.kill()
-	music_fade = story.create_tween()
-	music_fade.tween_property($Music, "volume_db", -80.0, story.EXIT_TIME)
+	mix.exit_seconds = story.EXIT_TIME
 
 func _ending_finished(overlay: Fantasy, altar: Discovery) -> void:
 	story.reveal($UI)
@@ -1591,17 +1601,19 @@ func _chapter_result(altar: Discovery) -> void:
 		action.custom_minimum_size.y = 46
 		action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen.appear(footer, 0.24)
-	_play_chime()
+	mix.accent(preload("res://assets/audio/sfx/progression/chapter-complete.wav"), -7, true)
 
 func _conversation_finished() -> void:
 	if not encounter:
 		return
+	_restore_music(true)
 	if encounter is Tay:
 		forest.set_camera_frozen(false)
 		if visits_finished in [1, 2, 3]:
 			_show_trial(visits_finished - 1, false)
 			forest.get_node("EpisodeStart").play()
 		if visits_finished == 0:
+			mix.accent(preload("res://assets/audio/sfx/progression/ability-unlock.wav"))
 			env.hazards.bolt.unlocked = true
 			_sync_attack()
 			_tutorial()
@@ -1836,8 +1848,11 @@ func _settings() -> void:
 	if not forest and DisplayServer.get_name() != "headless":
 		screen.button(body, "Replay Story", _show_story)
 	_section(body, "Audio")
+	_slider(body, "master", "Master volume")
 	_slider(body, "volume", "Music")
-	_slider(body, "effects", "Sound")
+	_slider(body, "ambience", "Ambience")
+	_slider(body, "effects", "Sound effects")
+	_slider(body, "dialogue", "Dialogue")
 	var languages := _row(body, "Language")
 	for locale: String in ["en", "my"]:
 		var item := screen.button(languages, "English" if locale == "en" else "မြန်မာ", language)

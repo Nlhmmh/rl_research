@@ -2,19 +2,18 @@ extends Node2D
 ## Story presentation only. One clock, one burst and one transient voice.
 const View = preload("res://scripts/hazard_view.gd")
 const Camera = preload("res://scripts/camera_controller.gd")
-const MAGIC = preload("res://assets/audio/effects/zawgyi_victory_magic_sparkle.mp3")
 const PROFILES := {
 	&"spirit": {color = "ec3158", stop = 0.075, shake = 4, kick = 14, count = 8,
-		flash = 0.85, ring = 31, edge = 0.28, ms = 60, sound = MAGIC, pitch = 1.25},
+		flash = 0.85, ring = 31, edge = 0.28, ms = 60},
 	&"naga": {color = "ff3754", stop = 0.085, shake = 5, kick = 19, count = 9,
-		flash = 0.94, ring = 26, edge = 0.34, ms = 75, sound = View.IMPACT, pitch = 1.3},
+		flash = 0.94, ring = 26, edge = 0.34, ms = 75},
 	&"thorn": {color = "ff2344", stop = 0.07, shake = 4, kick = 11, count = 7,
-		flash = 0.95, ring = 21, edge = 0.32, ms = 60, sound = View.IMPACT, pitch = 1.55},
+		flash = 0.95, ring = 21, edge = 0.32, ms = 60},
 	&"rock": {color = "ffc687", stop = 0.09, shake = 7, kick = 9, count = 10,
-		flash = 0.9, ring = 36, edge = 0.38, ms = 100, sound = View.IMPACT, pitch = 0.58},
+		flash = 0.9, ring = 36, edge = 0.38, ms = 100},
 	# The existing fall sequence owns wind and fade. HazardView draws slab debris.
 	&"gap": {ms = 40, edge = 0.18},
-	&"slab": {ms = 20, shake = 1.8, sound = View.CRACK, pitch = 0.75},
+	&"slab": {ms = 20, shake = 1.8},
 }
 
 var voice := AudioStreamPlayer.new()
@@ -39,6 +38,7 @@ func setup(player: AnimatedSprite2D, lens: Camera, overlay: CanvasLayer) -> void
 	hero = player
 	camera = lens
 	z_index = 6
+	voice.bus = &"Sound Effects"
 	add_child(voice)
 	flash.shader = preload("res://scripts/impact_flash.gdshader")
 	var shade := ShaderMaterial.new()
@@ -60,6 +60,8 @@ func pulse(ms: int, twice := false, priority := false) -> void:
 
 
 func sound(stream: AudioStream, db: float, pitch: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
 	voice.stream = stream
 	onset_db = db - 6
 	voice.volume_db = onset_db
@@ -70,7 +72,7 @@ func sound(stream: AudioStream, db: float, pitch: float) -> void:
 func slab(collapse: bool, db: float, reduced: bool) -> void:
 	var slab_profile: Dictionary = PROFILES.slab
 	if collapse:
-		sound(View.IMPACT, db, 0.8)
+		sound(preload("res://assets/audio/sfx/traps/platform-collapse.wav"), db, 1.0)
 		if not reduced:
 			kind = &"slab"
 			profile = slab_profile
@@ -78,12 +80,12 @@ func slab(collapse: bool, db: float, reduced: bool) -> void:
 			hold = 0
 			direction = 1
 	else:
-		sound(slab_profile.sound, db - 3, slab_profile.pitch)
+		sound(preload("res://assets/audio/sfx/traps/crumbling-warning.wav"), db + 3, 1.0)
 		pulse(slab_profile.ms, false, true)
 
 
 func rock_landed(db: float, reduced: bool) -> void:
-	sound(View.IMPACT, db, 0.55)
+	sound(preload("res://assets/audio/sfx/traps/boulder-impact.wav"), db, 1.0)
 	pulse(85, false, true)
 	if not reduced:
 		kind = &"landing"
@@ -113,7 +115,10 @@ func begin(view: View, reduced: bool, db: float) -> void:
 		if state.actor_index >= 0:
 			enemy = view.enemies[state.actor_index]
 		view.voice.stop()
-		sound(profile.sound, db, profile.pitch)
+		if kind == &"rock":
+			sound(preload("res://assets/audio/sfx/traps/boulder-impact.wav"), db, 1.0)
+		else:
+			sound(preload("res://assets/audio/sfx/player/player-hit.wav"), db, 1.0)
 	_update()
 
 

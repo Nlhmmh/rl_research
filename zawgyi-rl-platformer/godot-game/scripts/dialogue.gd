@@ -16,6 +16,13 @@ var speaker: Label
 var body: Label
 var indicator: Label
 var skip: Button
+const VOICES := {
+	&"hero": preload("res://assets/audio/dialogue/dialogue-zawgyi.wav"),
+	&"tay": preload("res://assets/audio/dialogue/dialogue-tay-yi.wav"),
+	&"guardian": preload("res://assets/audio/dialogue/dialogue-guardian.wav"),
+}
+var next_voice := 0.0
+var vocal := AudioStreamPlayer.new()
 var cue := AudioStreamPlayer.new()
 var lines: Array[Dictionary]
 var index := -1
@@ -30,7 +37,11 @@ var portrait_fade: Tween
 func setup(ui: Fantasy, gain: float) -> void:
 	reduced = ui.reduced
 	ui.pin(ui.safe, self, PRESET_FULL_RECT)
+	cue.bus = &"Sound Effects"
 	add_child(cue)
+	vocal.bus = &"Dialogue"
+	vocal.volume_db = -14
+	add_child(vocal)
 	cue.volume_linear = gain
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
@@ -107,6 +118,9 @@ func _next() -> void:
 	body.visible_characters = 0
 	indicator.modulate.a = 0
 	elapsed = 0
+	next_voice = 0
+	vocal.stop()
+	vocal.stream = VOICES.get(entry.id)
 	cue.stop()
 	if entry.has("sound") and cue.volume_linear > 0:
 		cue.stream = entry.sound
@@ -126,8 +140,13 @@ func _process(delta: float) -> void:
 		_reveal()
 	elif count > 0:
 		body.visible_characters = breaks[count - 1]
+		if vocal.stream and elapsed >= next_voice and not vocal.playing and DisplayServer.get_name() != "headless":
+			vocal.pitch_scale = randf_range(0.96, 1.04)
+			vocal.play()
+			next_voice = elapsed + randf_range(0.25, 0.36)
 
 func _reveal() -> void:
+	vocal.stop()
 	body.visible_characters = -1
 	indicator.modulate.a = 1
 	line_completed.emit()
@@ -162,6 +181,7 @@ func handle(event: InputEvent) -> void:
 func dispose() -> void:
 	active = false
 	set_process(false)
+	vocal.stop()
 	cue.stop()
 	if portrait_fade:
 		portrait_fade.kill()
@@ -179,6 +199,7 @@ func close(skipped: bool) -> void:
 	skip.hide()
 	closing.emit()
 	set_process(false)
+	vocal.stop()
 	cue.stop()
 	if transition:
 		transition.kill()

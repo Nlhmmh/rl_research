@@ -62,13 +62,16 @@ func run() -> void:
 	await process_frame
 	check_dialog(game, 0.80)
 	var sliders: Array[Node] = game.modal.find_children("*", "HSlider", true, false)
-	assert(sliders.size() == 2)
-	sliders[0].value = 73
+	assert(sliders.size() == 5)
+	for i in sliders.size():
+		sliders[i].value = 72 + i
 	game._music()
 	var saved := ConfigFile.new()
 	assert(saved.load(game.settings_path) == OK)
 	assert(not saved.get_value("game", "music"))
-	assert(is_equal_approx(saved.get_value("game", "volume"), 0.73))
+	var channels := ["master", "volume", "ambience", "effects", "dialogue"]
+	for i in channels.size():
+		assert(is_equal_approx(saved.get_value("game", channels[i]), (72 + i) / 100.0))
 	game._back()
 	assert(game.dialog_name == "Paused" and not game.running)
 	game._back()
