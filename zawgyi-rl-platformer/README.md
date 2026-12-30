@@ -68,16 +68,21 @@ export GODOT=godot  # When Godot 4.8 is on PATH
   advance. **Skip Dialogue** or Escape ends only the current encounter.
   After two gaps, meet Tay Yi at the arch for **Courage**. Pass the first two shrines
   to meet Tay Yi again for **Trust** and **Determination**. Each shrine marks
-  one trial complete. Tay Yi returns about five seconds beyond the third shrine.
+  one trial complete. Tay Yi returns about four seconds beyond the third shrine.
   Falls preserve completed meetings and trials. A chapter restart resets both.
   Reduced motion keeps the bird perched and reveals whole lines immediately.
 - **Play Game** uses A/D or arrows to move and W, Up or Space to jump.
+  On a controller use the D-pad and the south button (Xbox A, PlayStation Cross).
+  After Tay Yi, follow the English or Burmese prompts to move, practise
+  Arcane Bolt on safe ground and jump. Each prompt clears on success.
   Hold a direction and Jump through ascent for wide gaps. Release Jump
   early for a shorter hop. Release and press again for each jump. You can
   press just before landing or shortly after leaving a ledge. Touch controls appear on touch devices and Web.
   P or Escape pauses and resumes. R restarts the chapter and clears shrines.
   Cross a shrine on solid ground to activate it. Jump over thorn bushes. Keep
-  running across cracked ledges and jump before they break (0.8 seconds).
+  running across cracked ledges and jump before they collapse
+  (1.2 seconds for the first ledge, 0.8 seconds after that). The ancient tree branch
+  offers another way past the wide thorns before Shrine 2.
   When debris falls, move clear of the marked landing spot. The boulder
   starts falling after 1.2 seconds. Falls and hazard deaths return you
   to the last active shrine or entrance and reset the hazards. Checkpoints last only for this run.
@@ -95,9 +100,9 @@ export GODOT=godot  # When Godot 4.8 is on PATH
   Spirits approach within their patrol area. Jump over low Spirits and Nagas.
   Walk under high Spirits and time your next jump clear of their patrols.
   Touching an enemy returns you to your shrine and resets patrols.
-- **Ancient Stone Guardian** awakens about six seconds beyond Tay Yi. Use Tay Yi’s
+- **Ancient Stone Guardian** awakens about five seconds beyond Tay Yi. Use Tay Yi’s
   conversation controls to advance or skip. A full restart resets the meeting.
-- **Heart of the Forest** starts automatically after you walk about five
+- **Heart of the Forest** starts automatically after you walk about four
   seconds beyond the Guardian. Press Continue, Enter or Space to hear Tay Yi’s last words.
   Finishing or skipping her dialogue saves Chapter I and starts the
   18-second ending. Use Skip Story or Esc to go straight to the results.
@@ -114,6 +119,10 @@ export GODOT=godot  # When Godot 4.8 is on PATH
   policy and press Start. Cycle 1×, 2× and 4×. Details shows the episode,
   Decision shows the last input and values, and History shows recorded results.
   The menu switches English and Burmese and toggles music.
+
+The optional Python combat bridge reports simulation `story-combat-v3`.
+It retains the combat-v1 actions and 67 observations. Patrol locations and
+the route have changed. Keep comparisons within the same simulation version.
 
 ## Train and evaluate
 

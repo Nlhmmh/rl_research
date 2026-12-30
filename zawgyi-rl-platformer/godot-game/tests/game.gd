@@ -267,8 +267,8 @@ func check_human_motion() -> void:
 		env.step(3)
 	assert(env.vy < 0)
 	env.reset()
-	env.x = 3820
-	env.y = env.surface(7)
+	env.x = 3440
+	env.y = env.surface(6)
 	var bolt := env.hazards.bolt
 	bolt.unlocked = true
 	env.step(11)
@@ -492,7 +492,7 @@ func check_hazards() -> void:
 	env.x = slab.at.x
 	env.y = slab.at.y
 	env.step(0)
-	for tick in H.CRACK - 1:
+	for tick in slab.warning - 1:
 		env.step(0)
 	assert(env.grounded and slab.phase == H.Phase.WARNING)
 	env.step(0)
@@ -525,19 +525,7 @@ func check_hazards() -> void:
 	assert(rock.phase == H.Phase.WARNING)
 
 
-func check_story(game: Node) -> void:
-	check_hazards()
-	var env: RefCounted = game.env
-	var checkpoints: Node = game.forest.checkpoints
-	assert(env.level == "forest_story" and not env.timed)
-	assert(env.ground.size() == 17 and game.forest.terrain._anchors.size() == 17)
-	assert(game.forest.camera.limit_right == env.world_width)
-	for view: Node in game.forest.traps.enemies:
-		var frames: SpriteFrames = view.sprite.sprite_frames
-		var flying := frames.has_animation(&"fly")
-		assert(frames.get_frame_count(&"fly" if flying else &"slither") == 8)
-		assert(frames.get_frame_count(&"alert") == (4 if flying else 6))
-		assert(frames.get_frame_count(&"idle") == 6 and not frames.get_animation_loop(&"alert"))
+func check_route(env: Sim, checkpoints: Node) -> void:
 	# Run continuously, launching 18–20 pixels before each lip.
 	for i in range(16):
 		var edge: int = env.ground[i][1]
@@ -552,7 +540,8 @@ func check_story(game: Node) -> void:
 			if not env.grounded and env.vy < 0:
 				action = 5
 			env.step(action)
-			checkpoints.advance(env)
+			if checkpoints:
+				checkpoints.advance(env)
 		assert(env.grounded and not env.is_terminal())
 		env.step(5)
 		while not env.grounded and not env.is_terminal():
@@ -561,10 +550,58 @@ func check_story(game: Node) -> void:
 		assert(env.x >= env.ground[i + 1][0] + 18)
 	while not env.is_terminal():
 		env.step(2)
-		checkpoints.advance(env)
-	assert(env.reason == "Goal" and checkpoints.reached == 3)
-	assert(not checkpoints.advance(env))
+		if checkpoints:
+			checkpoints.advance(env)
+	assert(env.reason == "Goal" and env.gaps == 16)
+	if checkpoints:
+		assert(checkpoints.reached == 3 and not checkpoints.advance(env))
 	print("Story goal at step ", env.steps)
+
+
+func check_story(game: Node) -> void:
+	check_hazards()
+	var env: RefCounted = game.env
+	var checkpoints: Node = game.forest.checkpoints
+	assert(env.level == "forest_story" and not env.timed)
+	assert(env.ground.size() == 17 and game.forest.terrain._anchors.size() == 17)
+	assert(game.forest.camera.limit_right == env.world_width)
+	for view: Node in game.forest.traps.enemies:
+		var frames: SpriteFrames = view.sprite.sprite_frames
+		var flying := frames.has_animation(&"fly")
+		assert(frames.get_frame_count(&"fly" if flying else &"slither") == 8)
+		assert(frames.get_frame_count(&"alert") == (4 if flying else 6))
+		assert(frames.get_frame_count(&"idle") == 6 and not frames.get_animation_loop(&"alert"))
+	var tree: Sprite2D = game.forest.get_node("Platforms/AncientTree")
+	assert(tree.texture.get_size() == Vector2(1024, 1024))
+	assert(not tree.region_enabled and not tree.texture is AtlasTexture)
+	assert(tree.hframes == 1 and tree.vframes == 1 and not tree.centered)
+	assert(tree.scale.x == tree.scale.y)
+	var roots := tree.transform * Vector2(134, 970)
+	assert(roots.x >= env.ground[10][0] + 30)
+	assert((tree.transform * Vector2(500, 650)).is_equal_approx(Sim.LOOKOUT.position))
+	assert((tree.transform * Vector2(852, 650)).is_equal_approx(Sim.LOOKOUT.end))
+	assert(is_equal_approx((tree.transform * Vector2(450, 970)).y, env.surface(10)))
+	check_route(env, checkpoints)
+	var combat := Sim.new(Sim.STORY)
+	combat.combat_bridge = true
+	combat.reset()
+	check_route(combat, null)
+	for shrine: Node2D in checkpoints.shrines:
+		combat.reset()
+		combat.x = shrine.position.x
+		combat.y = shrine.position.y
+		for tick in 180:
+			combat.step(0)
+		assert(combat.grounded and not combat.is_terminal())
+	var lookout := Sim.new(Sim.STORY, Sim.HUMAN_V2)
+	lookout.x = 5150
+	lookout.y = lookout.surface(10)
+	for landing in [Sim.LOOKOUT.position.y, float(lookout.surface(10))]:
+		lookout.step(5)
+		while not lookout.grounded and not lookout.is_terminal():
+			lookout.step(5 if landing == Sim.LOOKOUT.position.y and lookout.vy < 0 else 2)
+		assert(lookout.grounded and lookout.y == landing)
+	assert(lookout.x > 5359 and lookout.x <= lookout.ground[10][1] - 20)
 	# Force a fall after backtracking, exercising the real human retry path.
 	game.restart()
 	env = game.env
@@ -587,11 +624,12 @@ func check_story(game: Node) -> void:
 		assert(game.forest.checkpoints.spawn == spawn)
 		if i == 6:
 			env.x = env.hazards.enemies[1].at.x
+			env.y = env.surface(5)
 			game._physics_process(0)
 			assert(game.running and Vector2(env.x, env.y) == spawn)
 			assert(env.hazards.enemies[1].tick == 0)
-			env.x = env.hazards.thorns[2].get_center().x
-			env.y = env.surface(8)
+			env.x = env.hazards.thorns[1].get_center().x
+			env.y = env.surface(10)
 			game._physics_process(0)
 			assert(game.running and Vector2(env.x, env.y) == spawn)
 		env.x = env.ground[i][0] - 40

@@ -3,22 +3,21 @@ extends RefCounted
 enum State { IDLE, PATROL, DETECT, INVESTIGATE, THREATEN, RECOVER, RETURN }
 # Platform, left and right centre limits, flight height (zero for naga).
 const ROUTES := [
-	[4, 2320, 2410, 30],
-	[6, 3505, 3585, 0], [7, 3920, 4015, 105], [9, 4760, 4860, 101],
-	[11, 5820, 5910, 98], [12, 6305, 6334, 0],
-	[13, 6650, 6680, 104], [14, 7145, 7173, 0],
+	[4, 2330, 2430, 30], [5, 2780, 2910, 0],
+	[6, 3540, 3610, 105], [8, 4350, 4400, 103], [9, 4710, 4850, 99],
+	[12, 6330, 6410, 0], [14, 7190, 7235, 100], [15, 7526, 7582, 0],
 ]
 const REST := 48
 const BOB := 6.0
 const SPIRIT_RANGE := 186.0
-const NAGA_RANGE := 144.0
+const NAGA_RANGE := 156.0
 const EXIT_MARGIN := 18.0
 const FACE_MARGIN := 5.0
 const WARNING_PERIOD := 150
 const LOWER := 30
 const APPROACH := 0.6
-const PREFERRED := 80.0
-const INVESTIGATION_RADIUS := 64.0
+const PREFERRED := 68.0
+const INVESTIGATION_RADIUS := 96.0
 const SPIRIT_SIZE := Vector2(19, 24)
 const NAGA_SIZE := Vector2(34, 32)
 var flying: bool
@@ -111,6 +110,7 @@ func advance(feet: Vector2, dt: float) -> void:
 					at.x = move_toward(at.x, goal, speed * APPROACH * dt)
 	elif tracking:
 		state = State.RECOVER
+		warning_left = 0
 		remaining = recovery_ticks + (0 if flying else LOWER)
 	elif state == State.RECOVER:
 		if not flying and remaining < LOWER:

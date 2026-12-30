@@ -14,14 +14,20 @@ var touches := {}
 var regions := {}
 
 
+const BUTTONS := {
+	"move_left": JOY_BUTTON_DPAD_LEFT, "move_right": JOY_BUTTON_DPAD_RIGHT,
+	"leap": JOY_BUTTON_A, "attack": JOY_BUTTON_X,
+}
+
+
 func _init() -> void:
 	for id: String in KEYS:
 		if InputMap.has_action(id):
 			continue
 		InputMap.add_action(id)
-		if id == "attack":
+		if BUTTONS.has(id):
 			var button := InputEventJoypadButton.new()
-			button.button_index = JOY_BUTTON_X
+			button.button_index = BUTTONS[id]
 			InputMap.action_add_event(id, button)
 		for code: int in KEYS[id]:
 			var event := InputEventKey.new()

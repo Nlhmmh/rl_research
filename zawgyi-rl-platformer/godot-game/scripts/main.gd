@@ -95,7 +95,16 @@ const FOREST_AUDIO := ["BoltCast", "BoltImpact", "EnemyDefeat", "Pickup", "Victo
 var intro: ChapterIntro
 var intro_done := true
 var intro_skip_requested := false
-var notice_deferred := false
+enum Device { KEYS, PAD, TOUCH }
+var hint_device := Device.KEYS
+var moved := false
+var jumped := false
+var cast := false
+const LESSONS := [
+	["Move with A/D or arrows", "Move with the D-pad", "Hold a direction arrow"],
+	["Arcane Bolt · F", "Arcane Bolt · X / □", "Tap the staff"],
+	["Hold Space + Right", "Hold A / × + Right", "Hold Jump + Right"],
+]
 var music_fade: Tween
 var chime_tween: Tween
 var _music_dipped := false
@@ -741,14 +750,11 @@ func _reset_episode(start: bool, checkpoint := -1) -> void:
 	if not watching:
 		env.hazards.bolt.unlocked = debug_run
 		_sync_attack()
-		notice.text = "Journey begins" if controls.regions or DisplayServer.is_touchscreen_available() else "Move with A/D or arrows. Jump with Space, W or Up."
-		notice_deferred = (want_intro or encounter_pending) and forest != null
-		if notice_deferred:
-			if notice.has_meta("hint"):
-				notice.get_meta("hint").kill()
-			notice.modulate.a = 1.0
-		else:
-			_start_notice_hint()
+		moved = false
+		jumped = false
+		cast = false
+		hint_device = Device.TOUCH if controls.regions else (Device.KEYS if Input.get_connected_joypads().is_empty() else Device.PAD)
+		notice.text = ""
 	last_total = 0.0
 	policy.action = -1
 	policy.observation = []
@@ -1025,6 +1031,7 @@ func _physics_process(_delta: float) -> void:
 		env.step(policy.choose(env.observe()) if watching else (0 if _input_hold else controls.action()))
 		if not watching:
 			_sync_attack()
+			_tutorial()
 		if not watching and forest.checkpoints.advance(env):
 			if forest.impact and not screen.reduced and not env.is_terminal():
 				forest.impact.pulse(18, true, true)
@@ -1047,6 +1054,12 @@ func _physics_process(_delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		hint_device = Device.PAD
+	elif event is InputEventKey and event.pressed:
+		hint_device = Device.KEYS
+	elif event is InputEventScreenTouch and event.pressed:
+		hint_device = Device.TOUCH
 	if suspended:
 		return
 	if story:
@@ -1335,16 +1348,21 @@ func _effects_tier() -> int:
 	return preload("res://scripts/fx_config.gd").from_setting(
 		settings.get_value("game", "effects_quality", "Medium"))
 
-func _start_notice_hint() -> void:
-	if not is_instance_valid(notice):
+func _tutorial() -> void:
+	if debug_run or not env.hazards.bolt.unlocked or (moved and jumped and cast):
 		return
-	if notice.has_meta("hint"):
-		notice.get_meta("hint").kill()
-	notice.modulate.a = 1.0
-	var hint := notice.create_tween()
-	hint.tween_interval(2.6)
-	hint.tween_property(notice, "modulate:a", 0.0, 0.0 if screen.reduced else 0.4)
-	notice.set_meta("hint", hint)
+	moved = moved or env.vx != 0
+	jumped = jumped or env.vy < 0
+	cast = cast or env.hazards.bolt.released
+	var lesson := -1
+	if not moved:
+		lesson = 0
+	elif not jumped and env.x >= 370:
+		lesson = 2
+	elif not cast and env.grounded and (env.x < 370 or (env.x >= Sim.STORY_GROUND[1][0] and env.x < 850)):
+		lesson = 1
+	notice.text = tr(LESSONS[lesson][hint_device]) if lesson >= 0 else ""
+
 
 func _music_db() -> float:
 	return -12.0 + linear_to_db(maxf(0.0001, settings.get_value("game", "volume", 1.0)))
@@ -1586,7 +1604,7 @@ func _conversation_finished() -> void:
 		if visits_finished == 0:
 			env.hazards.bolt.unlocked = true
 			_sync_attack()
-			notice.text = tr("Arcane Bolt: tap the staff or press F.")
+			_tutorial()
 		visits_finished += 1
 	encounter.cancel()
 	encounter = null
@@ -1617,10 +1635,6 @@ func _finish_intro() -> void:
 		hud.visible = true
 		screen.appear(hud, 0.0, 0.45)
 	_begin_level_enter()
-	if notice_deferred:
-		notice_deferred = false
-		if not watching:
-			_start_notice_hint()
 
 func _skip_intro() -> void:
 	# Animated skip: ChapterIntro fades itself out, then emits finished.
@@ -1652,7 +1666,6 @@ func _cancel_intro() -> void:
 		intro.queue_free()
 	intro = null
 	intro_done = true
-	notice_deferred = false
 	_input_hold = false
 	_hold_index = -1
 	_hold_key = -1

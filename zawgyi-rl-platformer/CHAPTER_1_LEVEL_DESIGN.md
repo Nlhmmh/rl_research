@@ -34,14 +34,14 @@
 
 | | Story (`forest_story`, Human Play) | Classic (`forest_classic`, Watch AI / training) |
 |---|---|---|
-| World size | **11568 × 540** (right edge = last platform end) | **1550 × 540** |
+| World size | **11028 × 540** (right edge = last platform end) | **1550 × 540** |
 | Spawn (feet) | **(80, 420)** | **(80, 420)** |
 | Platforms | 17, at varying heights (§2) | 4, all at y=420 (§10) |
 | Hazards / enemies | Thorn bushes, fragile ledges, boulders, 8 patrols (§3–§4) | **None** (`hazards == null`) |
 | Shrines, dialogue, cinematics | Yes (§5–§7) | None |
 | Timer | **Untimed** (`timed = false`) | 1200-step timeout |
-| Simulator goal x | 11128 (see §6.4 — human completion fires earlier) | 1470 |
-| HUD progress endpoint | x=10888 (clearing trigger) | x=1470 |
+| Simulator goal x | 10588 (see §6.4 — human completion fires earlier) | 1470 |
+| HUD progress endpoint | x=10348 (clearing trigger) | x=1470 |
 
 ### Player physics (both layouts, `environment.gd` step order)
 
@@ -67,7 +67,7 @@ Action IDs: `0 Idle, 1 Left, 2 Right, 3 Jump, 4 Jump left, 5 Jump right`
 
 ### Controls (Human Play)
 
-A/D or ←/→ move · W/↑/Space jump (hold direction for diagonal) ·
+D-pad or A/D or ←/→ move · W/↑/Space or south face button jump (hold direction for diagonal) ·
 **F** (or controller/touch staff pad) casts Arcane Bolt *after unlock*
 (§8) · P/Esc pause · R full restart. Touch pads: left/right 102 px,
 leap 126 px, attack 102 px (scaled by viewport; hit rect = diameter+12).
@@ -79,29 +79,37 @@ route; consecutive platforms are separated by one gap each (16 gaps).
 
 | # | Code idx | x range (inclusive) | Feet Y | Width | Gap before (width; Y change) | Terrain art (§9) | Notes |
 |---:|---:|---|---:|---:|---|---|---|
-| P01 | 0 | 0–560 | 420 | 560 | — (world left edge) | platform-01 | Entrance; spawn (80,420); opening Tay meeting here |
-| P02 | 1 | 615–1060 | 420 | 445 | **55** (gap 560–615; 420→420) | platform-03 | |
-| P03 | 2 | 1122–1647 | 420 | 525 | **62** (1060–1122; 420→420) | platform-04 | Arch prop + Tay visit 1 trigger at **x=1357** sit on this platform |
-| P04 | 3 | 1717–2109 | 404 | 392 | **70** (1647–1717; 420→404, up 16) | platform-02 | Small thorn @1930 |
-| P05 | 4 | 2189–2544 | 420 | 355 | **80** (2109–2189; 404→420, down 16) | platform-01 | Spirit #1 patrols here |
-| P06 | 5 | 2629–3047 | 397 | 418 | **85** (2544–2629; 420→397, up 23) | platform-03 | Wide thorn @2790 |
-| P07 | 6 | 3139–3719 | 410 | 580 | **92** (3047–3139; 397→410, down 13) | platform-04 | **Shrine 1 @3319**; Naga #2; Tay visit 2 @3344 |
-| P08 | 7 | 3807–4137 | 380 | 330 | **88** (3719–3807; 410→380, up 30) | platform-02 | **Fragile last 120 px**; Spirit #3 |
-| P09 | 8 | 4230–4520 | 350 | 290 | **93** (4137–4230; 380→350, up 30) | platform-03 | Small thorn @4370 |
-| P10 | 9 | 4624–5012 | 374 | 388 | **104** (4520–4624; 350→374, down 24) | platform-01 | **Fragile last 120 px**; Spirit #4 |
-| P11 | 10 | 5108–5418 | 345 | 310 | **96** (5012–5108; 374→345, up 29) | platform-02 | Wide thorn @5260 |
-| P12 | 11 | 5525–6100 | 377 | 575 | **107** (5418–5525; 345→377, down 32) | platform-04 | **Shrine 2 @5705**; Spirit #5; **Boulder @5985**; Tay visit 3 @5715 |
-| P13 | 12 | 6212–6487 | 409 | 275 | **112** (6100–6212; 377→409, down 32) | platform-03 | **Fragile last 120 px**; Naga #6 |
-| P14 | 13 | 6585–6937 | 374 | 352 | **98** (6487–6585; 409→374, up 35) | platform-02 | Small thorn @6800; **Boulder @6650**; Spirit #7 |
-| P15 | 14 | 7052–7320 | 398 | 268 | **115** (6937–7052; 374→398, down 24) | platform-01 | **Fragile last 120 px**; Naga #8 |
-| P16 | 15 | 7425–7730 | 370 | 305 | **105** (7320–7425; 398→370, up 28) | platform-03 | Wide thorn @7575 |
-| P17 | 16 | 7848–11568 | 405 | 3720 | **118** (7730–7848; 370→405, down 35) | platform-04 + sanctuary (§9) | **Shrine 3 @8028**; farewell, guardian, altar, clearing (§6) |
+| P01 | 0 | 0–560 | 420 | 560 | — | platform-01 | Spawn and safe casting practice |
+| P02 | 1 | 615–1000 | 405 | 385 | 55 (420→405) | platform-03 | Second practice stretch |
+| P03 | 2 | 1068–1620 | 420 | 552 | 68 (405→420) | platform-04 | Courage arch at 1357 |
+| P04 | 3 | 1692–2110 | 395 | 418 | 72 (420→395) | platform-02 | Small thorn at 1900 |
+| P05 | 4 | 2188–2550 | 420 | 362 | 78 (395→420) | platform-01 | Low Spirit |
+| P06 | 5 | 2634–3047 | 390 | 413 | 84 (420→390) | platform-03 | Naga |
+| P07 | 6 | 3139–3719 | 410 | 580 | 92 (390→410) | platform-04 | Shrine 1 at 3319, then high Spirit |
+| P08 | 7 | 3797–4160 | 366 | 363 | 78 (410→366) | platform-02 | First fragile exit |
+| P09 | 8 | 4250–4500 | 394 | 250 | 90 (366→394) | platform-03 | Walk under Spirit |
+| P10 | 9 | 4590–5012 | 360 | 422 | 90 (394→360) | platform-01 | High Spirit before fragile exit |
+| P11 | 10 | 5106–5418 | 345 | 312 | 94 (360→345) | platform-02 | Optional lookout and wide thorn |
+| P12 | 11 | 5525–6100 | 377 | 575 | 107 (345→377) | platform-04 | Shrine 2 at 5705, then isolated rock |
+| P13 | 12 | 6210–6530 | 412 | 320 | 110 (377→412) | platform-03 | Naga on solid ground |
+| P14 | 13 | 6618–6998 | 370 | 380 | 88 (412→370) | platform-02 | Rock then fragile exit |
+| P15 | 14 | 7100–7330 | 408 | 230 | 102 (370→408) | platform-01 | High Spirit above recovery ground |
+| P16 | 15 | 7414–7720 | 360 | 306 | 84 (408→360) | platform-03 | Naga then fragile takeoff |
+| P17 | 16 | 7848–11028 | 405 | 3180 | 128 (360→405) | platform-04 | Shrine 3 at 8028 and sanctuary |
 
-Gap widths grow monotonically-ish from 55 px to 118 px along the route;
-every gap is crossable by the 159 px level jump, including the largest
-(118 px with a 35 px drop-forward). `tests/game.gd` verifies every gap
+Gaps range from 55 to 128 px. The widest jump drops 45 px into the sanctuary.
+P11’s one-way ancient tree branch spans x 5234–5322 at y 265.
+The 1024 × 1024 sprite starts at (5109, 102.5) with uniform scale 0.25.
+The main branch uses continuous bark from (500, 650) to (852, 650).
+The grass meets the roots at source y 970. This puts the branch 80 px
+above ground, within the 87.75 px jump. A 410 px tree would require a
+128 px jump at the same root depth. Roots, canopy, twigs and trunk
+are scenery. Only the main branch supports downward landings.
+Jump near x 5150 to land on it, then tap Jump for a short hop over the thorns. The direct
+route jumps near x 5228 and passes the lookout before descending.
+`tests/game.gd` verifies every gap
 with takeoffs 18–20 px before the lip. Continuous forward movement from
-spawn reaches the simulator goal (x=11128) in 3684 steps (61.4 s);
+spawn reaches the simulator goal (x=10588) in 3504 steps (58.4 s);
 cruising speed is 3 px/tick whether walking or airborne.
 
 ### Narrative sections (not geometry breaks)
@@ -115,7 +123,7 @@ through the middle of a platform:
 | Trial of Courage | 1357–3319 | 4 (before P04–P07) | Ends at Shrine 1 centre (3319, 410) on P07 |
 | Trial of Trust | 3319–5705 | 5 (before P08–P12) | Ends at Shrine 2 centre (5705, 377) on P12 |
 | Trial of Determination | 5705–8028 | 5 (before P13–P17) | Ends at Shrine 3 centre (8028, 405) on P17 |
-| Heart of the Forest | 8028–11568 | 0 (rest of P17) | Farewell 8908 → Guardian 9988/10208 → Clearing 10888 → Altar 11346.24 |
+| Heart of the Forest | 8028–11028 | 0 (rest of P17) | Farewell 8728 → Guardian 9628/9848 → Clearing 10348 → Altar 10806.24 |
 
 P07, P12 and P17 are the shared "rest" platforms: each carries a shrine
 and nearly the whole of the *next* section's opening dialogue beat.
@@ -125,11 +133,9 @@ and nearly the whole of the *next* section's opening dialogue beat.
 Created only for `forest_story` (`forest_hazards.gd`). Player contact
 body for all hazard tests: **20 px wide × 62 px tall** above the feet
 point, swept (merged old+new rect) across each tick. Any hazard contact
-sets reason `"Fall"` → shrine respawn (§7). **Route test note:** running
-covers 144 px in the 48-tick thorn warning below, so the tested route
-jumps ≈80 px before each bush.
+sets reason `"Fall"` → shrine respawn (§7). The route jumps about 80 px before each bush.
 
-### 3.1 Thorn bushes — 6 bushes
+### 3.1 Thorn bushes — 2 bushes
 
 `BUSHES` = `[platform_idx, centre_x, visible_width]`. The visible sprite
 is ≈60×32 px (small) / ≈94×32 px (wide), but **collision is smaller**:
@@ -138,28 +144,24 @@ either kills. Crown/fringe rects (world px, y down):
 
 | # | Platform | Centre x | Surface Y | Visible w | Crown rect (collision) | Fringe rect (collision) |
 |---:|---|---:|---:|---:|---|---|
-| 1 | P04 (idx 3) | 1930 | 404 | 60 (small) | x 1913–1947, y 377–404 (34×27) | x 1905.5–1954.5, y 389–404 (49×15) |
-| 2 | P06 (idx 5) | 2790 | 397 | 94 (wide) | x 2758–2822, y 371–397 (64×26) | x 2749.5–2830.5, y 382–397 (81×15) |
-| 3 | P09 (idx 8) | 4370 | 350 | 60 (small) | x 4353–4387, y 323–350 (34×27) | x 4345.5–4394.5, y 335–350 (49×15) |
-| 4 | P11 (idx 10) | 5260 | 345 | 94 (wide) | x 5228–5292, y 319–345 (64×26) | x 5219.5–5300.5, y 330–345 (81×15) |
-| 5 | P14 (idx 13) | 6800 | 374 | 60 (small) | x 6783–6817, y 347–374 (34×27) | x 6775.5–6824.5, y 359–374 (49×15) |
-| 6 | P16 (idx 15) | 7575 | 370 | 94 (wide) | x 7543–7607, y 344–370 (64×26) | x 7534.5–7615.5, y 355–370 (81×15) |
+| 1 | P04 (idx 3) | 1900 | 395 | 60 | x 1883–1917, y 368–395 | x 1875.5–1924.5, y 380–395 |
+| 2 | P11 (idx 10) | 5308 | 345 | 94 | x 5276–5340, y 319–345 | x 5267.5–5348.5, y 330–345 |
 
 Entrance (P01–P03), shrine platforms' shrine areas, and the final
 clearing have **no thorns**.
 
 ### 3.2 Fragile (crumbling) ledges — 4 ledges
 
-`LEDGES = [7, 9, 12, 14]` (P08, P10, P13, P15). Each replaces the **last
+`LEDGES = [7, 9, 13, 15]` (P08, P10, P14, P16). Each replaces the **last
 120 px** of that platform's surface at the same elevation; the approach
 terrain before the span is ordinary solid ground.
 
 | Platform | Fragile span (x) | Surface Y | Centre x |
 |---|---|---|---:|
-| P08 (idx 7) | 4017–4137 | 380 | 4077 |
-| P10 (idx 9) | 4892–5012 | 374 | 4952 |
-| P13 (idx 12) | 6367–6487 | 409 | 6427 |
-| P15 (idx 14) | 7200–7320 | 398 | 7260 |
+| P08 (idx 7) | 4040–4160 | 366 | 4100 |
+| P10 (idx 9) | 4892–5012 | 360 | 4952 |
+| P14 (idx 13) | 6878–6998 | 370 | 6938 |
+| P16 (idx 15) | 7600–7720 | 360 | 7660 |
 
 Phase timeline (ticks @60 Hz), all started by the first downward
 surface-crossing onto the span (`supports()`), and **never paused by
@@ -167,7 +169,7 @@ leaving the ledge**:
 
 1. `STABLE` — solid. First landing/walk-on enters `WARNING` (that same
    crossing still lands; walking on the lip counts).
-2. `WARNING` — **48 ticks (0.8 s)**, still solid/supporting.
+2. `WARNING` — 72 ticks on P08, 48 thereafter.
 3. `COLLAPSING` — `ceil(6 frames × 60/12 fps) =` **30 ticks**, support ends.
 4. `INACTIVE` — **240 ticks (4 s)**, gap where the ledge was.
 5. `REGENERATING` — fades in over **18 ticks**, becomes `STABLE` only
@@ -176,13 +178,9 @@ leaving the ledge**:
 
 ### 3.3 Falling boulders — 2 boulders
 
-`ROCKS = [[11, 5985, 90, 72], [13, 6650, 72, 72]]` (platform idx, centre
-x, trigger half-width, warning ticks). Collision radius **29 px**.
-
-| # | Platform | Centre x | Surface Y | Trigger zone (feet x, feet y ≤ surf+4) | Initial centre / bottom |
-|---|---|---|---|---|---|
-| 1 | P12 (idx 11) | 5985 | 377 | **5895–6075** (±90) | centre y=46, bottom y=75 |
-| 2 | P14 (idx 13) | 6650 | 374 | **6578–6722** (±72) | centre y=43, bottom y=72 |
+Both boulders have a 29 px radius and 90 px trigger half-width.
+P12 triggers at x 5860–6040 around 5950. P14 triggers at x 6680–6860
+around 6770. Both leave room to wait clear of the impact.
 
 Phase timeline:
 
@@ -197,9 +195,7 @@ Phase timeline:
 5. `COOLDOWN` — **300 ticks (5 s)**, then back to `WAITING` (needs a
    fresh zone entry to re-trigger).
 
-Note: Boulder 2's centre (6650) is also Spirit #7's left patrol edge on
-the same platform (P14) — the spirit bobs at y≈270±6 while the rock
-starts at y=43, so they never overlap visually.
+P14 has 108 px between the rock centre and fragile ground. No enemy or thorn guards the landing.
 
 ## 4. Enemies — spawn points and behaviour
 
@@ -216,14 +212,14 @@ sprite heights (presentation only, independent of collision): Spirit
 
 | # | Type | Platform (code idx) | Patrol centre x range | Anchor baseline y | HP | Patrol speed | Detect range (horiz.) |
 |---:|---|---|---|---|---:|---:|---:|
-| 1 | Spirit (flying) | P05 (4), surf 420 | **2320–2410** | 390 (=420−30 flight height) | 2 | 72 px/s | 186 px |
-| 2 | Naga (ground) | P07 (6), surf 410 | **3505–3585** | 410 (feet on surface) | 3 | 54 px/s | 144 px |
-| 3 | Spirit | P08 (7), surf 380 | **3920–4015** | 275 (=380−105) | 2 | 72 px/s | 186 px |
-| 4 | Spirit | P10 (9), surf 374 | **4760–4860** | 273 (=374−101) | 2 | 72 px/s | 186 px |
-| 5 | Spirit | P12 (11), surf 377 | **5820–5910** | 279 (=377−98) | 2 | 72 px/s | 186 px |
-| 6 | Naga | P13 (12), surf 409 | **6305–6334** | 409 | 3 | 54 px/s | 144 px |
-| 7 | Spirit | P14 (13), surf 374 | **6650–6680** | 270 (=374−104) | 2 | 72 px/s | 186 px |
-| 8 | Naga | P15 (14), surf 398 | **7145–7173** | 398 | 3 | 54 px/s | 144 px |
+| 1 | Spirit | P05 (4) | 2330–2430 | 390 | 2 | 72 px/s | 186 px |
+| 2 | Naga | P06 (5) | 2780–2910 | 390 | 3 | 54 px/s | 156 px |
+| 3 | Spirit | P07 (6) | 3540–3610 | 305 | 2 | 72 px/s | 186 px |
+| 4 | Spirit | P09 (8) | 4350–4400 | 291 | 2 | 72 px/s | 186 px |
+| 5 | Spirit | P10 (9) | 4710–4850 | 261 | 2 | 72 px/s | 186 px |
+| 6 | Naga | P13 (12) | 6330–6410 | 412 | 3 | 54 px/s | 156 px |
+| 7 | Spirit | P15 (14) | 7190–7235 | 308 | 2 | 72 px/s | 186 px |
+| 8 | Naga | P16 (15) | 7526–7582 | 360 | 3 | 54 px/s | 156 px |
 
 Contact with any live enemy = `"Fall"` (swept bounds, same retry path
 as hazards).
@@ -240,13 +236,13 @@ as hazards).
 - **DETECT**: Spirit 30 ticks / Naga 45 ticks, in place (Naga rises;
   its raise animation progress is tracked). Detection interrupts idle
   or patrol and records the interrupted patrol x as `home`.
-- **INVESTIGATE** (Spirit only, after detect): if player is >80 px
+- **INVESTIGATE** (Spirit only, after detect): if player is >68 px
   away horizontally, approach at 72 × 0.6 = **43.2 px/s** toward
-  `clamp(feet.x − sign·80, home ± 64)` further clamped to the patrol
+  `clamp(feet.x − sign·68, home ± 96)` further clamped to the patrol
   bounds. If the clamped goal isn't in the player's direction, it
   stays and threatens in place instead.
 - **THREATEN**: Naga holds position and tracks facing; Spirit holds
-  after reaching its preferred 80 px standoff.
+  after reaching its preferred 68 px standoff.
 - **RECOVER** (on losing the player): Spirit 90 ticks, then `RETURN`;
   Naga 60 ticks hold + 30 ticks lowering (raise progress rewinds).
 - **RETURN** (Spirit): walks home at 43.2 px/s, then resumes `PATROL`.
@@ -331,11 +327,11 @@ characters/s shaped-breaks; Esc or the skip button ends as skipped.
 
 | Visit | Trigger (grounded) | Bird approach | Dialogue stage | On finish |
 |---|---|---|---|---|
-| 0 — Opening meeting | Automatic after chapter intro; hero at spawn (80, 420), perch **(174, 420)** (hero+94) | from right, rise 188 | `lines(0)`, 6 lines | **Arcane Bolt unlocked** (§8); notice "Arcane Bolt: tap the staff or press F." |
+| 0 — Opening meeting | Automatic after chapter intro; hero at spawn (80, 420), perch **(174, 420)** (hero+94) | from right, rise 188 | `lines(0)`, 6 lines | **Arcane Bolt unlocked** (§8). Movement, casting and jump hints clear on success |
 | 1 — Courage intro | `x ≥ 1357` (absolute, on P03), perch hero+88 | from right, rise 164 | `lines(1)`, 2 lines | Banner `TRIAL I — COURAGE` |
 | 2 — Trust intro | Shrine 1 reached **and** `x ≥ 3319+25 = 3344` (P07), perch hero+91 | from right, rise 152 | `lines(2)`, 2 lines | Banner `TRIAL II — TRUST` |
 | 3 — Determination intro | Shrine 2 reached **and** `x ≥ 5705+10 = 5715` (P12), perch hero+88 | from **left**, rise 204 | `lines(3)`, 3 lines | Banner `TRIAL III — DETERMINATION` |
-| 4 — Farewell | Shrine 3 reached **and** `x ≥ 8028+880 = 8908` (= `FAREWELL`, P17), perch hero+106 | from right, rise 174 | `lines(4)`, 3 lines | No banner; Guardian now eligible |
+| 4 — Farewell | Shrine 3 reached **and** `x ≥ 8028+700 = 8728` (= `FAREWELL`, P17), perch hero+106 | from right, rise 174 | `lines(4)`, 3 lines | No banner; Guardian now eligible |
 
 All visits: bird faces left (`flip_h`), departs rightward on the
 takeoff path `(12,−33) → (68,−110) → (128,−35) → (216,−122)` relative to
@@ -374,7 +370,7 @@ Yi's own lines) → `takeoff` → `fly`.
 2. **Zawgyi:** "No matter how many times I fall, I will continue." — ဘယ်နှခါပဲ လဲကျလဲ ကျွန်တော် ရှေ့ဆက်မယ်။
 3. **Tay Yi:** "Then the forest shall witness your resolve." — ဒါဆို မင်းရဲ့သန္နိဋ္ဌာန်ကို ဒီတောကြီးက သက်သေခံပေးလိမ့်မယ်။
 
-**Stage 4 — farewell (x=8908):**
+**Stage 4 — farewell (x=8728):**
 
 1. **Tay Yi:** "You have faced fear, trusted the uncertain path and risen after every fall."
    — မင်း အကြောက်တရားကို ရင်ဆိုင်ခဲ့ပြီ။ မရေရာတဲ့လမ်းကို ယုံကြည်ခဲ့သလို လဲကျတိုင်းလည်း ပြန်ထခဲ့တယ်။
@@ -397,10 +393,10 @@ completed, fade 0.35 s):
 
 ### 6.4 Stone Guardian encounter
 
-- **Guardian actor position: (10208, 405)** on P17
-  (`GUARDIAN_ENTRY + approach = 9988 + 220`, feet on the 405 surface).
+- **Guardian actor position: (9848, 405)** on P17
+  (`GUARDIAN_ENTRY + approach = 9628 + 220`, feet on the 405 surface).
   Sprite height 108 px; starts dormant, tinted grey `88877d`.
-- **Trigger:** grounded `x ≥ 9988` (= guardian.x − 220 `approach`),
+- **Trigger:** grounded `x ≥ 9628` (= guardian.x − 220 `approach`),
   after Tay Yi's farewell, once only per run (state `DORMANT` →
   `COMPLETED`; stays idle until a full restart).
 - Sequence: camera pans between hero (facing right) and guardian
@@ -428,22 +424,22 @@ control resumes; walking then continues to the clearing.
 ### 6.5 Sacred clearing distances and relic discovery
 
 On P17 at full speed (180 px/s) the beat spacing is: Shrine 3
-activation **8008** → farewell **8908** (900 px = 5 s) → Guardian
-trigger **9988** (1080 px = 6 s) → clearing **10888** (900 px = 5 s).
-HUD journey progress ends at 10888.
+activation **8008** → farewell **8728** (720 px = 4 s) → Guardian
+trigger **9628** (900 px = 5 s) → clearing **10348** (720 px = 4 s).
+HUD journey progress ends at 10348.
 
-**Discovery trigger:** grounded `x ≥ 10888` (`CLEARING`) with Guardian
+**Discovery trigger:** grounded `x ≥ 10348` (`CLEARING`) with Guardian
 `COMPLETED`. Simulation freezes; the ceremony (`relic_discovery.gd`,
 extends `sacred_altar.gd`) plays:
 
 | Beat | Timing | Detail |
 |---|---|---|
-| Hero walk-in | 2.0 s | Hero walks from wherever he froze to the ceremony spot **(11234.24, 405)**; camera moves to framing point **(11304.24, 333)** (anchor +(−42,−72)) and discovery zoom ×1.04 (zoom skipped under reduced motion) |
-| Three seals | 1.0 s each, in trial order | Source-px (700/739/778, 223) in the sanctuary painting → world **(11329.86, 426.84)**, **(11346.24, 426.84)**, **(11362.62, 426.84)**; stone hum pitch rises 0.85 → 0.99 → 1.13 |
-| Heart reveal | `reveal_seconds` = 3.0 s | Heart (`heart-of-forest-float.png`, 8 cells @6 fps, scale 0.23) rises **80 px** from socket **(11346.24, 387.78)** to peak **(11346.24, 307.78)**; sparkle sound |
-| Acquisition flight | `flight_seconds` = 2.0 s | Heart flies (arc +30 px, +6 reduced) to target **(11257.24, 363)** (ceremony +(23,−42)). At 80% of the flight the relic **registers** (`forest_heart` saved) + pickup sound + pulse |
+| Hero walk-in | 2.0 s | Hero walks from wherever he froze to the ceremony spot **(10694.24, 405)**; camera moves to framing point **(10764.24, 333)** (anchor +(−42,−72)) and discovery zoom ×1.04 (zoom skipped under reduced motion) |
+| Three seals | 1.0 s each, in trial order | Source-px (700/739/778, 223) in the sanctuary painting → world **(10789.86, 426.84)**, **(10806.24, 426.84)**, **(10822.62, 426.84)**; stone hum pitch rises 0.85 → 0.99 → 1.13 |
+| Heart reveal | `reveal_seconds` = 3.0 s | Heart (`heart-of-forest-float.png`, 8 cells @6 fps, scale 0.23) rises **80 px** from socket **(10806.24, 387.78)** to peak **(10806.24, 307.78)**; sparkle sound |
+| Acquisition flight | `flight_seconds` = 2.0 s | Heart flies (arc +30 px, +6 reduced) to target **(10717.24, 363)** (ceremony +(23,−42)). At 80% of the flight the relic **registers** (`forest_heart` saved) + pickup sound + pulse |
 | Relic panel | modal, waits for Continue | **SACRED RELIC ACQUIRED** · **Heart of the Forest** · "The wisdom of nature resides within you." · slots: Forest · Acquired / River · Locked / Mountain · Locked · **1 of 3 Sacred Relics Discovered** · button **Continue** |
-| Wisdom dialogue | 5 lines (§ below) | Tay Yi perched at **(11386.56, 396.18)** (source px 835,150), idle/talk poses; hero idle facing right |
+| Wisdom dialogue | 5 lines (§ below) | Tay Yi perched at **(10846.56, 396.18)** (source px 835,150), idle/talk poses; hero idle facing right |
 | Ending cinematic | only via Continue | 3 shots (§6.6), then chapter result |
 
 Burmese panel strings: အထွတ်အမြတ် ရတနာ ရရှိပြီ · တောရဲ့နှလုံးသား ·
@@ -453,8 +449,8 @@ button ဆက်ရန်.
 
 Skipping *before* Continue (Skip Story during the ceremony) jumps
 straight to the chapter result — no ending cinematic, no wisdom
-dialogue. The simulator goal at **x=11128** (`STORY_GOAL = CLEARING +
-240`) is *not* what ends a human run — grounded dispatch at 10888 fires
+dialogue. The simulator goal at **x=10588** (`STORY_GOAL = CLEARING +
+240`) is *not* what ends a human run — grounded dispatch at 10348 fires
 first; the goal condition remains for deterministic route checks.
 
 **Wisdom dialogue (after Continue):**
@@ -546,13 +542,13 @@ sprite is fitted to the first **720 px** only (original art density);
 four approach pieces (art 01, 02, 03, 01) continue; then a mirrored
 platform-04 section and the **sacred sanctuary** painting
 (`assets/platforms/forest/platform-sacred-sanctuary.png`, 1276×768) meet
-at **x = 11096.76**. Both use source columns [145, 1267) at scale
+at **x = 10556.76**. Both use source columns [145, 1267) at scale
 **0.42**, grass line y=171 → world y=405. The altar anchor is
-**(11346.24, 405)** (world right edge minus `(1267−739) × 0.42`). This
+**(10806.24, 405)** (world right edge minus `(1267−739) × 0.42`). This
 is visual only — segment 17 collision, encounter distances and HUD
 progress are unchanged.
 
-### Scenery props (28, non-colliding)
+### Scenery props (27, non-colliding)
 
 `story_forest.gd` `PROPS`: `[platform_idx, offset_from_left, texture,
 full_canvas_height_px, mirrored]`. Props are placed at
@@ -566,34 +562,31 @@ warm (`ffdf93` α0.3, r66); fallen logs and guardian statues have no glow.
 |---|---|---|---:|---|
 | P01 | 338 (420) | stone lantern | 82 | no |
 | P01 | 430 (420) | mushrooms | 34 | no |
-| P02 | 800 (420) | fallen tree | 118 | no |
-| P02 | 935 (420) | mushrooms | 42 | yes |
-| P03 | **1357** (420) | ancient archway (= Courage gate / visit-1 trigger) | 192 | no |
-| P03 | 1496 (420) | stone lantern | 74 | yes |
-| P04 | 1817 (404) | ruined pillars | 127 | no |
-| P05 | 2374 (420) | fallen tree | 102 | yes |
-| P06 | 2863 (397) | ruined pillars | 156 | yes |
+| P02 | 800 (405) | fallen tree | 118 | no |
+| P02 | 935 (405) | mushrooms | 42 | yes |
+| P03 | 1357 (420) | ancient archway (= Courage gate / visit-1 trigger) | 192 | no |
+| P03 | 1442 (420) | stone lantern | 74 | yes |
+| P04 | 1792 (395) | ruined pillars | 127 | no |
+| P05 | 2260 (420) | fallen tree | 102 | yes |
+| P06 | 2868 (390) | ruined pillars | 156 | yes |
 | P07 | 3545 (410) | mushrooms | 44 | yes |
-| P08 | 3951 (380) | guardian statue | 125 | no |
-| P09 | 4462 (350) | mushrooms | 39 | no |
-| P10 | 4812 (374) | ruined pillars | 132 | no |
-| P11 | 5173 (345) | mushrooms | 48 | yes |
-| P12 | 5939 (377) | guardian statue | 146 | yes |
-| P13 | 6297 (409) | stone lantern | 85 | no |
-| P14 | 6762 (374) | ancient archway | 210 | yes |
-| P15 | 7124 (398) | guardian statue | 138 | no |
-| P16 | 7493 (370) | stone lantern | 95 | yes |
+| P08 | 3941 (366) | guardian statue | 125 | no |
+| P09 | 4482 (394) | mushrooms | 39 | no |
+| P10 | 4778 (360) | ruined pillars | 132 | no |
+| P12 | 5835 (377) | guardian statue | 146 | yes |
+| P13 | 6295 (412) | stone lantern | 85 | no |
+| P14 | 6694 (370) | ancient archway | 210 | yes |
+| P15 | 7172 (408) | guardian statue | 138 | no |
+| P16 | 7482 (360) | stone lantern | 95 | yes |
 | P17 | 8113 (405) | stone lantern | 76 | no |
 | P17 | 8326 (405) | fallen tree | 103 | yes |
 | P17 | 8438 (405) | mushrooms | 30 | no |
 | P17 | 8685 (405) | stone lantern | 65 | yes |
 | P17 | 9138 (405) | ruined pillars | 112 | no |
-| P17 | 9338 (405) | stone lantern | 81 | yes |
-| P17 | 9523 (405) | ancient archway | 204 | yes |
+| P17 | 9228 (405) | stone lantern | 81 | yes |
+| P17 | 9378 (405) | ancient archway | 204 | yes |
 | P17 | 9778 (405) | ruined pillars | 149 | yes |
-| P17 | 10318 (405) | stone lantern | 94 | no |
-
-(P17's last prop at 10318 sits just past the Guardian actor at 10208.)
+| P17 | 10018 (405) | stone lantern | 94 | no |
 
 ## 10. Classic layout (contrast — Watch AI / training only)
 
@@ -612,27 +605,15 @@ why story play is never fed to classic policies.
 1. **Opening cinematic** (4 shots, 26 s, skippable) → save `opening_seen`.
 2. **Chapter intro card** (4.2 s) with hero walk-in to spawn (80, 420).
 3. **Tay Yi meeting** on P01 → dialogue stage 0 → **Arcane Bolt unlocked**.
-4. Entrance gaps (55, 62) → at **x=1357** (archway on P03): Tay Yi visit 1
-   → banner TRIAL I — COURAGE.
-5. Courage: gap 70↑ to P04 (small thorn @1930) → gap 80 to P05 (Spirit
-   2320–2410) → gap 85↑ to P06 (wide thorn @2790) → gap 92 to P07 →
-   **Shrine 1 @3319** (respawn; banner "Trial of Courage Completed") →
-   Tay Yi visit 2 @3344 (on landing if jumped past) → banner TRIAL II →
-   Naga #2 patrols the rest of P07 @3505–3585.
-6. Trust: gap 88↑ to P08 (Spirit #3 @3920–4015; fragile 4017–4137) →
-   gap 93↑ to P09 (thorn @4370) →
-   gap 104 to P10 (Spirit #4 @4760–4860; fragile 4892–5012) → gap 96↑
-   to P11 (wide thorn @5260) → gap 107 to P12 → **Shrine 2 @5705** →
-   Tay Yi visit 3 @5715 → banner TRIAL III.
-7. Determination: gap 112 to P13 (Naga #6 @6305–6334; fragile
-   6367–6487) → gap 98↑ to P14 (Boulder @6650±72; Spirit #7
-   @6650–6680; small thorn @6800) → gap 115 to P15 (Naga #8
-   @7145–7173; fragile 7200–7320) → gap 105↑ to P16 (wide thorn
-   @7575) → gap 118 to P17 → **Shrine 3 @8028**.
+4. Practise movement and casting, then hold Jump across the two entrance gaps to the arch.
+5. Courage introduces thorns, a low Spirit and a Naga separately before Shrine 1.
+6. Trust teaches walking under Spirits and crossing fragile ground separately, then combines them. Take the high or low route on P11 to Shrine 2.
+7. Determination introduces a lone rock, then alternates combat and timed exits. Cross the final 128 px gap to Shrine 3.
+
 8. Heart of the Forest (P17, no gaps/hazards/enemies): Tay Yi farewell
-   @8908 → **Guardian** trigger @9988 (actor @10208, 405), 6-line
-   dialogue → clearing @10888 → discovery ceremony @11346.24 (walk to
-   11234.24, seals, Heart rise/flight) → relic panel → Continue →
+   @8728 → **Guardian** trigger @9628 (actor @9848, 405), 6-line
+   dialogue → clearing @10348 → discovery ceremony @10806.24 (walk to
+   10694.24, seals, Heart rise/flight) → relic panel → Continue →
    wisdom dialogue → **ending cinematic** → chapter result.
    (Skip during the ceremony goes straight to the result.)
 
@@ -656,17 +637,10 @@ After moving platforms or timings, verify the route with
 
 ## 13. Discrepancies and notes (verified against code)
 
-- **Combat action IDs:** `PROJECT_CONTEXT.md` describes combat-v1 as
-  "adds ID 6". Current `environment.gd` defines **12** combat action IDs
-  (6 base movement × attack flag; `action ≥ 6` sets the cast request and
-  `action % 6` resolves movement). Human play uses the separate
-  fresh-press `attack` input, unaffected.
+- Story revision `story-combat-v3` keeps the 67-value combat-v1 observation and 12 actions. Enemy slots follow §4. Compare runs within the same simulation revision.
 - **Section boundaries cut through platforms** (P03 @1357, P07 @3319,
   P12 @5705, P17 @8028) — sections are narrative beats on shared rest
   platforms, not terrain breaks.
 - **Thorn visual vs collision:** sprites render ≈60/94 px wide and
   ~32 px tall, but collision crowns are inset (34×27 / 64×26) plus a
   low fringe — the effective lethal footprint is smaller than the art.
-- All platform, hazard, enemy-route, shrine and encounter coordinates
-  above were cross-checked against `PROJECT_CONTEXT.md` §5/§11.6 and
-  match the code constants; no coordinate discrepancy was found.

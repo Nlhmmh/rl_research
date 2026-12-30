@@ -14,28 +14,30 @@ const CLASSIC := "forest_classic"
 const STORY := "forest_story"
 const SPEED := 180.0
 const FINAL_CHECKPOINT := 8008
-const FAREWELL := FINAL_CHECKPOINT + int(5 * SPEED)
-const GUARDIAN_ENTRY := FAREWELL + int(6 * SPEED)
-const CLEARING := GUARDIAN_ENTRY + int(5 * SPEED)
+const FAREWELL := FINAL_CHECKPOINT + int(4 * SPEED)
+const GUARDIAN_ENTRY := FAREWELL + int(5 * SPEED)
+const CLEARING := GUARDIAN_ENTRY + int(4 * SPEED)
 const STORY_GOAL := CLEARING + 240
+# Optional one-way lookout over the Trust thorn bed.
+const LOOKOUT := Rect2(5234, 265, 88, 0)
 # Inclusive left/right bounds and feet Y. Trial starts share the preceding rest.
 const STORY_GROUND := [
 	[0, 560, 420],
-	[615, 1060, 420],
-	[1122, 1647, 420],
-	[1717, 2109, 404],
-	[2189, 2544, 420],
-	[2629, 3047, 397],
+	[615, 1000, 405],
+	[1068, 1620, 420],
+	[1692, 2110, 395],
+	[2188, 2550, 420],
+	[2634, 3047, 390],
 	[3139, 3719, 410],
-	[3807, 4137, 380],
-	[4230, 4520, 350],
-	[4624, 5012, 374],
-	[5108, 5418, 345],
+	[3797, 4160, 366],
+	[4250, 4500, 394],
+	[4590, 5012, 360],
+	[5106, 5418, 345],
 	[5525, 6100, 377],
-	[6212, 6487, 409],
-	[6585, 6937, 374],
-	[7052, 7320, 398],
-	[7425, 7730, 370],
+	[6210, 6530, 412],
+	[6618, 6998, 370],
+	[7100, 7330, 408],
+	[7414, 7720, 360],
 	[7848, STORY_GOAL + 440, 405],
 ]
 const DT := 1.0 / 60
@@ -189,7 +191,12 @@ func step(action: int) -> void:
 	y += vy * DT
 	hazard_hit = hazards != null and hazards.advance(Vector2(old_x, old_y), Vector2(x, y), DT, attack, SPEED * 2.5 * DT)
 	grounded = false
-	if vy >= 0:
+	if (hazards and vy >= 0 and old_y <= LOOKOUT.position.y and y >= LOOKOUT.position.y
+			and x >= LOOKOUT.position.x and x <= LOOKOUT.end.x):
+		grounded = true
+		y = LOOKOUT.position.y
+		vy = 0
+	elif vy >= 0:
 		for i in ground.size():
 			var segment: Array = ground[i]
 			var floor_y := surface(i)
@@ -280,7 +287,7 @@ func combat_contract() -> Dictionary:
 	for i in 2:
 		for field in ["dx", "dy", "direction", "remaining"]:
 			features.append("bolt%d.%s" % [i, field])
-	return {"schema": 1, "simulation": "story-combat-v1", "level": STORY,
+	return {"schema": 1, "simulation": "story-combat-v3", "level": STORY,
 		"observation": "combat-v1", "mapping": "combat-v1", "reward": "v2",
 		"actions": COMBAT_ACTIONS, "features": features, "limit": COMBAT_LIMIT}
 

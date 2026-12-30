@@ -6,7 +6,7 @@ var bolt := Bolt.new()
 var terrain: Array[Rect2] = []
 var enemies: Array[Patrol] = []
 enum Phase { STABLE, WARNING, COLLAPSING, INACTIVE, REGENERATING, WAITING, FALLING, IMPACT, COOLDOWN }
-const LEDGES := [7, 9, 12, 14]
+const LEDGES := [7, 9, 13, 15]
 const SPAN := 120.0
 const CRACK := 48
 const FPS := 12.0
@@ -26,12 +26,11 @@ const WIDE_WIDTH := 94
 const CROWNS := {SMALL_WIDTH: Vector2(34, 27), WIDE_WIDTH: Vector2(64, 26)}
 const FRINGES := {SMALL_WIDTH: Vector2(49, 15), WIDE_WIDTH: Vector2(81, 15)}
 const BUSHES := [
-	[3, 1930, SMALL_WIDTH], [5, 2790, WIDE_WIDTH],
-	[8, 4370, SMALL_WIDTH], [10, 5260, WIDE_WIDTH],
-	[13, 6800, SMALL_WIDTH], [15, 7575, WIDE_WIDTH],
+	[3, 1900, SMALL_WIDTH],
+	[10, 5308, WIDE_WIDTH],
 ]
 # Platform index, centre, trigger half-width, warning ticks.
-const ROCKS := [[11, 5985, 90, RUMBLE], [13, 6650, 72, RUMBLE]]
+const ROCKS := [[11, 5950, 90, RUMBLE], [13, 6770, 90, RUMBLE]]
 
 class Trap:
 	var at: Vector2
@@ -65,6 +64,8 @@ func _init(ground: Array) -> void:
 		fringes.append(Rect2(base - Vector2(fringe.x / 2, fringe.y), fringe))
 	for i: int in LEDGES:
 		var slab := Trap.new()
+		if i == 7:
+			slab.warning = 72
 		slab.at = Vector2(ground[i][1] - SPAN / 2, ground[i][2])
 		fragile[i] = slab
 	for row: Array in ROCKS:

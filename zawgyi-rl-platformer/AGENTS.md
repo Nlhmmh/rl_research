@@ -28,7 +28,7 @@ Paths here are relative to the game directory, `zawgyi-rl-platformer/`.
 - Human Play selects `Sim.new(Sim.STORY, Sim.HUMAN_V2)`. Keep held jump,
   release cuts, grace windows and faster casts on that profile. Keep the
   default story constructor compatible with combat-v1. Run the full-hold
-  route and simultaneous jump/cast checks in `tests/game.gd` after changes.
+  routes for human and combat, the P11 lookout and simultaneous jump/cast checks in `tests/game.gd` after changes.
 - Keep Chapter I hazards in `godot-game/scripts/forest_hazards.gd` and their
   presentation in `godot-game/scripts/hazard_view.gd`. Only story creates
   hazard state. Keep fixed-tick patrols in `scripts/forest_patrol.gd` and
@@ -40,7 +40,10 @@ Paths here are relative to the game directory, `zawgyi-rl-platformer/`.
   `scripts/forest_patrol.gd`. Render events in `scripts/bolt_view.gd`.
   Preserve unlock on checkpoint retries and clear live shots. Award no
   damage or defeat rewards. Use the opt-in combat-v1 bridge for expanded
-  actions and observations. Keep classic training and deployment separate.
+  actions and observations. The current story simulation is `story-combat-v3`.
+  Bump the simulation revision for incompatible terrain, trap or patrol changes.
+  Keep the optional P11 lookout separate from the 16 mandatory gap credits.
+  Keep classic training and deployment separate.
 - Route grounded human encounters through `main.gd`’s `_dispatch_story()`.
   Keep banners, skip handling, journey timing and debug jumps outside the
   simulator. Keep debug actions gated by `OS.is_debug_build()` and exclude

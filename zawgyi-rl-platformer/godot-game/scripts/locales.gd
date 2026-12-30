@@ -3,6 +3,15 @@ extends RefCounted
 static var installed := false
 
 const MY := {
+	"Move with A/D or arrows": "A/D သို့မဟုတ် မြားခလုတ်ဖြင့် လျှောက်ပါ",
+	"Move with the D-pad": "D-pad ဖြင့် လျှောက်ပါ",
+	"Hold a direction arrow": "မြားခလုတ်ကို ဖိထားပါ",
+	"Arcane Bolt · F": "မှော်ကျည်ပစ်ရန် F နှိပ်ပါ",
+	"Arcane Bolt · X / □": "မှော်ကျည်ပစ်ရန် X / □ နှိပ်ပါ",
+	"Tap the staff": "မှော်ကျည်ပစ်ရန် တောင်ဝှေးပုံကို နှိပ်ပါ",
+	"Hold Space + Right": "ခုန်ရန် Space နှင့် ညာမြားကို ဖိထားပါ",
+	"Hold A / × + Right": "ခုန်ရန် A / × နှင့် ညာမြားကို ဖိထားပါ",
+	"Hold Jump + Right": "ခုန်ခလုတ်နှင့် ညာမြားကို ဖိထားပါ",
 	"Arcane Bolt": "မှော်ကျည်",
 	"Arcane Bolt: tap the staff or press F.": "မှော်ကျည်ပစ်ရန် တောင်ဝှေးပုံ သို့မဟုတ် F ကိုနှိပ်ပါ။",
 	"Debug Tools": "စမ်းသပ်ကိရိယာများ",

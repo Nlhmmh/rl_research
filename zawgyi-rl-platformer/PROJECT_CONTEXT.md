@@ -229,8 +229,8 @@ windows.
 
 `main.gd` creates a simulator before adding the forest scene. Both terrain
 and gameplay read that instance. `Sim.new()` defaults to `forest_classic`.
-`Sim.new(Sim.STORY)` selects the untimed `forest_story` layout, 11568 × 540
-with spawn (80, 420), goal (11128, 405) and 17 inclusive [left, right, feet Y]
+`Sim.new(Sim.STORY)` selects the untimed `forest_story` layout, 11028 × 540
+with spawn (80, 420), goal (10588, 405) and 17 inclusive [left, right, feet Y]
 platforms. Adjacent sections share a safe platform. The table lists world x coordinates.
 
 | Section | x range | Gaps | Shrine centre (x, y) |
@@ -239,13 +239,13 @@ platforms. Adjacent sections share a safe platform. The table lists world x coor
 | Trial of Courage | 1357–3319 | 4 | 3319, 410 |
 | Trial of Trust | 3319–5705 | 5 | 5705, 377 |
 | Trial of Determination | 5705–8028 | 5 | 8028, 405 |
-| Heart of the Forest | 8028–11568 | 0 | — |
+| Heart of the Forest | 8028–11028 | 0 | — |
 
 At 3 px per tick the point at Zawgyi's feet rises 87.75 px and returns
-to level ground after 53 ticks (159 px). Story gaps span 55–118 px.
+to level ground after 53 ticks (159 px). Story gaps span 55–128 px.
 `tests/game.gd` runs all gap jumps with takeoffs 18–20 px before the lip and
-at least 18 px of landing margin. Continuous forward movement takes 3684
-steps (61.4 seconds in the deterministic route check). Stops and retries determine actual player time.
+at least 18 px of landing margin. Continuous forward movement takes 3504
+steps (58.4 seconds in the deterministic route check). Stops and retries determine actual player time.
 
 `scripts/story_forest.gd` owns a fresh set of three `scenes/checkpoint.tscn`
 instances per human run. Grounded progress past each shrine's left trigger
@@ -273,16 +273,18 @@ the final clearing have no traps.
 
 | Trial | Small / wide thorn centres | Fragile spans | Boulder centres |
 | --- | --- | --- | --- |
-| Courage | 1930 / 2790 | — | — |
-| Trust | 4370 / 5260 | 4017–4137, 4892–5012 | — |
-| Determination | 6800 / 7575 | 6367–6487, 7200–7320 | 5985, 6650 |
+| Courage | 1900 / — | — | — |
+| Trust | — / 5308 | 4040–4160, 4892–5012 | — |
+| Determination | — | 6878–6998, 7600–7720 | 5950, 6770 |
+
+P08 allows 72 warning ticks. Later slabs allow 48. P11 has a one-way lookout at x 5234–5322, y 265 above the approach to the bush.
 
 The route test jumps about 80 px before each bush. Running covers 144 px
 in the 48-tick warning, leaving about 14 ticks to spare at the tested
 takeoff. Landing or walking onto the top starts the timer. Leaving does
 not cancel it. Support ends when the six-frame break begins (12 fps).
 After 240 inactive ticks the ledge fades in over 18 ticks and waits for
-a clear body volume. Boulder zones extend 90 and 72 px either side of
+a clear body volume. Boulder zones extend 90 px either side of
 centre. After 72 warning ticks the rock accelerates at 1100 px/s² over
 302 px. A swept circle checks contact through impact. The rock fades for
 18 ticks, cools for 300 and needs a fresh entry. Hazard contact uses
@@ -323,19 +325,19 @@ route baseline, an 18 px exit margin on both axes and a 5 px facing dead zone.
 Warning cues repeat every 150 ticks at 60 Hz. Contact still uses swept bounds
 and the hazard retry path. Respawn resets all patrols.
 
-- Nagas patrol at 54 px/s and stop within 144 px horizontally. They raise
+- Nagas patrol at 54 px/s and stop within 156 px horizontally. They raise
   for 45 ticks, track in place, hold for 60 ticks after exit and lower for 30.
 - Spirits patrol at 72 px/s and bob ±6 px. Within 186 px horizontally on
   their platform they warn for 30 ticks, approach at 43.2 px/s and stop
-  80 px away or at their limit. Travel stays within 64 px of the interrupted
+  68 px away or at their limit. Travel stays within 96 px of the interrupted
   patrol point and within the centre bounds below. After 90 ticks away they
   return to that point. Re-entry interrupts recovery or return.
 
 | Trial | Spirit centre x | Naga centre x |
 | --- | --- | --- |
-| Courage | 2320–2410 | — |
-| Trust | 3920–4015, 4760–4860 | 3505–3585 |
-| Determination | 5820–5910, 6650–6680 | 6305–6334, 7145–7173 |
+| Courage | 2330–2430 | 2780–2910 |
+| Trust | 3540–3610, 4350–4400, 4710–4850 | — |
+| Determination | 7190–7235 | 6330–6410, 7526–7582 |
 
 The entrance and clearing have no enemies. `scripts/forest_actor.gd` shares
 SpriteFrames built from the original 1493 × 640 sheets. Fly and slither
@@ -353,8 +355,8 @@ Dedicated threat idles, hiss and recovery animations are missing. Tune rim width
 Only enemy sprites share this material. The contact controller drives a
 separate short energy increase during its existing recoil sequence.
 
-Once Tay Yi’s farewell ends, grounded human play at x ≥ 9988 freezes simulation for
-`scenes/stone_guardian.tscn` at (10208, 405). The first awakening frame
+Once Tay Yi’s farewell ends, grounded human play at x ≥ 9628 freezes simulation for
+`scenes/stone_guardian.tscn` at (9848, 405). The first awakening frame
 is dormant. The eight-frame awakening uses the existing stone hum.
 Dedicated grinding, hiss and Spirit warning clips are unavailable.
 The Naga stays silent. Spirits share one voice playing the first 0.32 s
@@ -364,12 +366,12 @@ through the shared conversation controls. Completion and skipping leave
 the guardian idle until a full restart. Headless play omits the scene.
 
 **Sacred clearing.** The last checkpoint activates at x 8008. In
-`scripts/environment.gd`, the 180 px/s speed gives 5 s to Tay Yi (8908),
-6 s to the Guardian trigger (9988) and 5 s to discovery (10888).
+`scripts/environment.gd`, the 180 px/s speed gives 4 s to Tay Yi (8728),
+5 s to the Guardian trigger (9628) and 4 s to discovery (10348).
 Walking resumes after each encounter. Grounded entry into the clearing
 after permission automatically starts discovery. The simulation freezes
-while Zawgyi and his staff effects walk to (11234.24, 405) beside the altar
-at (11346.24, 405). The idle pose holds an independent emerald Heart because
+while Zawgyi and his staff effects walk to (10694.24, 405) beside the altar
+at (10806.24, 405). The idle pose holds an independent emerald Heart because
 the classic victory frames contain a red stone.
 
 Human HUD progress ends at the clearing trigger. The longer story layout
@@ -378,7 +380,7 @@ The Python bridge uses Godot's classic simulation. Existing classic policies,
 observations, action mapping and 1200-step budget remain unchanged.
 Story remains untimed and outside the deployed policy contract.
 
-The story result does not require reaching the simulator goal at x=11128.
+The story result does not require reaching the simulator goal at x=10588.
 That condition remains available for deterministic route checks. Classic
 play retains its original goal, victory animation and result dialog.
 `_finish_discovery()` stops the journey clock, saves eligible completion
@@ -450,7 +452,9 @@ simulation with the ability unlocked, no cinematics and a 6,000-step limit.
 Goal, fall or timeout ends an episode. The v2 progress reward gives no
 bonus for attacking, hitting or defeating an enemy.
 
-- Mapping `combat-v1` retains IDs 0–5 and adds 6 to request a cast with
+The bridge reports `story-combat-v3` for revised story geometry, patrols and hazards. Python runs this same simulation. The feature order follows the new ROUTES table. Classic stays on `explicit-1`.
+
+- Mapping `combat-v1` retains IDs 0–5 and adds 6 to each movement ID (6–11) to request a cast with
   the same movement. Each step is a discrete action. Requests during
   cooldown are discarded.
 - Observation `combat-v1` has 67 values. The eight base features precede
@@ -637,8 +641,7 @@ paused when suspended or not running (terminal presentation excepted).
 Top-left banner: level emblem + `LEVEL 01` kicker (11pt) + `Himavanta
 Forest` (22pt) + 150px ornamental divider over a soft backdrop. Top-centre:
 journey-progress track (width `clampf(hud.x·0.22,168,248)`) with percent.
-Top-right: **Pause button only**. Bottom-centre: notice hint ("Journey
-begins" / movement instructions, deferred until after the intro when shown).
+Top-right: **Pause button only**. The bottom notice teaches movement, casting and jumping after Tay Yi. Successful actions clear hints. Keyboard, D-pad with south/west buttons and touch use separate English and Burmese prompts.
 Restart is available via the `R` key, the pause-menu Restart button, and
 the result dialog ("Try again"/"Play again"); a human restart rebuilds the
 screen via full `play(false)` (including the chapter intro, §11.6). Pause
@@ -824,9 +827,16 @@ Main Menu, Restart and Replay Chapter leave the debug session.
 P2 L19/R1069/Y147; P3 L10/R1120/Y120; P4 L7/R1267/Y171. Uniform scale =
 segment width / anchor span; holder at `(x0−L·s, surface(i)−Y·s)`, `z_index=2`,
 `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS`. No tiles/foundations/edges underlay.
+P11 uses `assets/platforms/forest/elevated/platform-elevated-ancient-tree.png`
+under Platforms at world depth 1, behind ground (2), hazards (3) and hero (4).
+The full 1024 × 1024 texture follows the main branch anchors and `Sim.LOOKOUT`
+at 0.25× with mipmaps and alpha border correction. The canopy uses source alpha.
+The exposed roots start about 36 px inside the left edge. The bank covers the bottom 13.5 px.
+A soft shadow sits at the root contact on P11. The branch and thorn positions are shared by Human Play and the Python combat bridge.
+
 The final story segment keeps its first 720 px and four approach sprites.
 A mirrored section of platform 04 meets
-`assets/platforms/forest/platform-sacred-sanctuary.png` at x=11096.76.
+`assets/platforms/forest/platform-sacred-sanctuary.png` at x=10556.76.
 Both use source columns [145, 1267) at 0.42× with grass y=171 at world
 y=405. The 1276×768 sanctuary has 97 transparent rows above the artwork.
 Its altar spans roughly y=98–294 (82 world pixels). The painted foreground
@@ -897,7 +907,7 @@ on landing. Coordinates are in world pixels.
 | --- | ---: | --- | ---: |
 | Courage | 3299 | Trust | 3344 |
 | Trust | 5685 | Determination | 5715 |
-| Determination | 8008 | Farewell | 8908 |
+| Determination | 8008 | Farewell | 8728 |
 
 In `scripts/main.gd`, `visits_finished` advances on departure or skip.
 Shrine progress and visits survive respawn. The farewell takes priority
@@ -961,7 +971,7 @@ select, menu, reduced motion, or headless. Numeral `"၁"`/`"I"`, texts
 `CHAPTER I` / `Himavanta Forest` / `The Awakening` /
 `Press any key or tap to skip`. Music dips −7dB (0.35s, restored 0.45s);
 `VictorySparkle` chime at 0.45s (see §18 #2); HUD hidden, then faded in;
-level-enter animation and deferred notice follow.
+level-enter animation and contextual hints follow.
 
 Hero walk-in (`forest.walk_in`, driven by `entrance`): camera frozen; hero
 starts at the visible left edge minus half the walk-frame width and walks

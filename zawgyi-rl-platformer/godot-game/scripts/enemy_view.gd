@@ -67,12 +67,19 @@ func sync(enemy: Patrol, left: float, right: float, reduced: bool) -> void:
 	var count := frames.get_frame_count(pose)
 	sprite.frame = index % count if frames.get_animation_loop(pose) else mini(index, count - 1)
 	# Brief crest lift using the adjacent raised frame, keeping the feet planted.
-	var gesture := not reduced and enemy.state == Patrol.State.THREATEN and enemy.warning_left > Patrol.WARNING_PERIOD - 9
+	var warning_age := Patrol.WARNING_PERIOD - enemy.warning_left
+	var raised := warning_age - enemy.detect_ticks
+	var crest := not enemy.flying and raised >= 0 and raised < 9
+	var gesture := not reduced and enemy.state == Patrol.State.THREATEN and (warning_age < 9 or crest)
 	if gesture and not enemy.flying:
 		sprite.frame = count - 2
 	if not sprite.material:
 		return
 	var alert := smoothstep(0, 7, age) if pose == &"alert" else 0.0
+	if enemy.state in [Patrol.State.THREATEN, Patrol.State.INVESTIGATE]:
+		alert = 1.0
+	elif enemy.state == Patrol.State.RECOVER:
+		alert = minf(1.0, float(enemy.remaining) / enemy.recovery_ticks)
 	var pulse := 0.0
 	var pace := enemy.velocity.x / enemy.speed if pose != &"alert" else 0.0
 	phase = enemy.tick * 0.052

@@ -73,6 +73,12 @@ static func altar_anchor(layout: Sim) -> Vector2:
 		layout.surface(16))
 
 var _debug := false
+# Continuous main bough, before the thin fork. The bank meets the roots at y=970.
+const FxTextures := preload("res://scripts/fx_textures.gd")
+const TREE_ART := preload("res://assets/platforms/forest/elevated/platform-elevated-ancient-tree.png")
+const BRANCH_START := Vector2(500, 650)
+const BRANCH_WIDTH := 352.0
+
 var _anchors: Array = []  # per-segment dictionaries kept for debug drawing
 
 static func build(parent_platforms: Node, _parent_decor: Node, layout: Sim = Sim.new()) -> TerrainRenderer:
@@ -148,6 +154,24 @@ static func build(parent_platforms: Node, _parent_decor: Node, layout: Sim = Sim
 			"surface_left_px": surface_left, "surface_right_px": surface_right,
 			"surface_y_px": surface_y,
 		})
+	if layout.hazards:
+		var tree := Sprite2D.new()
+		tree.name = "AncientTree"
+		tree.texture = TREE_ART
+		tree.centered = false
+		tree.scale = Vector2.ONE * (Sim.LOOKOUT.size.x / BRANCH_WIDTH)
+		tree.position = Sim.LOOKOUT.position - BRANCH_START * tree.scale
+		tree.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		tree.z_index = 1 # Behind the bank (2), thorns (3) and hero (4).
+		parent_platforms.add_child(tree)
+		var shadow := Sprite2D.new()
+		shadow.name = "TreeContact"
+		shadow.texture = FxTextures.glow()
+		shadow.position = Vector2(tree.position.x + 450 * tree.scale.x, layout.surface(10))
+		shadow.scale = Vector2(82, 14) / shadow.texture.get_size()
+		shadow.modulate = Color(0.06, 0.08, 0.025, 0.55)
+		shadow.z_index = 2
+		parent_platforms.add_child(shadow)
 	t.z_index = 6
 	parent_platforms.add_child(t)
 	return t

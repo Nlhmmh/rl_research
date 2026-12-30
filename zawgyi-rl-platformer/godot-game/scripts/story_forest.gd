@@ -18,19 +18,19 @@ const BASE := {
 const PROPS := [
 	[0, 338, LAMP, 82, false], [0, 430, CAPS, 34, false],
 	[1, 185, LOG_ART, 118, false], [1, 320, CAPS, 42, true],
-	[2, 235, ARCH, 192, false], [2, 374, LAMP, 74, true],
-	[3, 100, RUINS, 127, false], [4, 185, LOG_ART, 102, true],
+	[2, 289, ARCH, 192, false], [2, 374, LAMP, 74, true],
+	[3, 100, RUINS, 127, false], [4, 72, LOG_ART, 102, true],
 	[5, 234, RUINS, 156, true], [6, 406, CAPS, 44, true],
 	[7, 144, GUARD, 125, false], [8, 232, CAPS, 39, false],
-	[9, 188, RUINS, 132, false], [10, 65, CAPS, 48, true],
-	[11, 414, GUARD, 146, true], [12, 85, LAMP, 85, false],
-	[13, 177, ARCH, 210, true], [14, 72, GUARD, 138, false],
+	[9, 188, RUINS, 132, false],
+	[11, 310, GUARD, 146, true], [12, 85, LAMP, 85, false],
+	[13, 76, ARCH, 210, true], [14, 72, GUARD, 138, false],
 	[15, 68, LAMP, 95, true],
 	[16, 265, LAMP, 76, false], [16, 478, LOG_ART, 103, true],
 	[16, 590, CAPS, 30, false], [16, 837, LAMP, 65, true],
-	[16, 1290, RUINS, 112, false], [16, 1490, LAMP, 81, true],
-	[16, 1675, ARCH, 204, true], [16, 1930, RUINS, 149, true],
-	[16, 2470, LAMP, 94, false],
+	[16, 1290, RUINS, 112, false], [16, 1380, LAMP, 81, true],
+	[16, 1530, ARCH, 204, true], [16, 1930, RUINS, 149, true],
+	[16, 2170, LAMP, 94, false],
 ]
 const SHRINE_PLATFORMS := [6, 11, 16]
 var shrines: Array[Node2D] = []
