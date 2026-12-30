@@ -40,6 +40,9 @@ var velocity: Vector2
 var direction: int
 var bounds: Rect2
 var tick: int
+var hp: int
+var hit_tick: int
+var hit_direction: int
 
 func _init(row: Array, platform: Array) -> void:
 	flying = row[3] > 0
@@ -55,6 +58,9 @@ func _init(row: Array, platform: Array) -> void:
 
 func reset() -> void:
 	tick = 0
+	hp = 2 if flying else 3
+	hit_tick = -100
+	hit_direction = 0
 	state = State.IDLE
 	remaining = REST
 	direction = 1

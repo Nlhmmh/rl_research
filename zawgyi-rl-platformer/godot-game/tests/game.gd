@@ -29,6 +29,7 @@ func run() -> void:
 	game.play(false)
 	await process_frame
 	check_background(game.forest)
+	check_bolt()
 	check_story(game)
 	check_trials(game)
 	check_guardian(game, false)
@@ -244,6 +245,60 @@ const Sim = preload("res://scripts/environment.gd")
 const H = Sim.Hazards
 
 
+func check_bolt() -> void:
+	var env := Sim.new(Sim.STORY)
+	var bolt := env.hazards.bolt
+	env.step(6)
+	assert(bolt.cooldown == 0)
+	env.reset()
+	bolt.unlocked = true
+	var control := Sim.new(Sim.STORY)
+	for tick in 68:
+		env.step(11 if tick == 0 else 0)
+		control.step(5 if tick == 0 else 0)
+		assert(env.observe() == control.observe() and env.total == control.total)
+		assert(bolt.released == (tick == 12))
+		if tick == 12:
+			assert(bolt.frame() == 3 and bolt.shots.size() == 1)
+		if tick == 13:
+			assert(bolt.shots[0].distance == 7.5)
+	assert(bolt.shots.is_empty())
+	# Facing is captured at activation, even if the player turns during windup.
+	env.step(7)
+	for tick in 12:
+		env.step(2)
+	assert(bolt.shots[0].direction == -1 and bolt.facing == 1)
+	var shot := bolt.shots[0]
+	shot.at = Vector2(582, 430)
+	env.step(0)
+	env.step(0)
+	assert(bolt.shots.is_empty() and bolt.impacts.size() == 1)
+	for i in 2:
+		env.reset()
+		bolt.unlocked = true
+		var enemy := env.hazards.enemies[i]
+		var hp := 2 + i
+		var spawn := Vector2(enemy.left - 85, env.surface(H.Patrol.ROUTES[i][0]))
+		env.x = spawn.x
+		env.y = spawn.y
+		for cast in hp:
+			for tick in 36:
+				env.step(6)
+				assert(bolt.released == (tick == 12))
+			assert(enemy.hp == hp - cast - 1)
+		env.x = enemy.at.x
+		env.step(0)
+		assert(not env.hazard_hit)
+		env.reason = "Fall"
+		env.respawn(spawn)
+		assert(bolt.unlocked and bolt.cooldown == 0 and enemy.hp == hp)
+		env.x = enemy.at.x
+		env.step(0)
+		assert(env.hazard_hit)
+	env.reset()
+	assert(not bolt.unlocked)
+
+
 func check_trials(game: Node) -> void:
 	game.restart()
 	assert(not game.trials_enabled and game.visits_finished == 0)
@@ -266,8 +321,13 @@ func check_trials(game: Node) -> void:
 			assert(game.encounter == null and game.forest.checkpoints.reached == stage - 1)
 			assert(game.banner_active.get_child(0).text == game.tr(game.TrialBanner.TRIALS[stage - 2][2]))
 			game.env.x = shrine.position.x + game.Tay.VISITS[stage].trigger
+			game.forest.hero.play(&"walk")
+			game.forest.hero_fx.present(game.forest.hero.position, 1.0, true, true, false, false, 1.0)
+			var held_step: int = game.env.steps
 			game._physics_process(0)
-			assert(not game.encounter)
+			assert(not game.encounter and game.env.steps == held_step)
+			assert(game.forest.hero.animation == &"idle")
+			assert(not game.forest.hero_fx._run_dust.emitting)
 			game.banner_active.free()
 			game._physics_process(0)
 		var visit: Node = game.encounter
@@ -288,6 +348,7 @@ func check_trials(game: Node) -> void:
 		visit.dialogue.transition.custom_step(1)
 		visit.sequence.custom_step(2)
 		assert(game.encounter == null and game.hud.visible and not game.forest.camera._frozen)
+		assert(game.env.hazards.bolt.unlocked)
 		if stage in [1, 2, 3]:
 			assert(game.banner_active.get_child(0).text == game.tr(game.TrialBanner.TRIALS[stage - 1][0]))
 			game.env.reason = "Fall"

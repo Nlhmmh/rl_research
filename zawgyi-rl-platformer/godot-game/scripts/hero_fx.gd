@@ -124,10 +124,17 @@ func apply_quality(new_tier: int, is_reduced: bool) -> void:
 	_sparks.amount = maxi(3, int(round(8.0 * budget)))
 	_staff_glow.modulate.a = 0.5 * Fx.glow_alpha(tier) * (0.4 if is_reduced else 1.0)
 
+func stop_squash() -> void:
+	if _squash_tween and _squash_tween.is_valid():
+		_squash_tween.kill()
+
+func staff_tip(tip: Vector2 = STAFF_TIP) -> void:
+	_staff_glow.position = tip
+	_sparks.position = tip
+
 func present(pos: Vector2, facing: float, grounded: bool, moving: bool, rising: bool, falling: bool, budget: float) -> void:
 	position = pos
-	_staff_glow.position = Vector2(STAFF_TIP.x * facing, STAFF_TIP.y)
-	_sparks.position = _staff_glow.position
+	staff_tip(Vector2(STAFF_TIP.x * facing, STAFF_TIP.y))
 	_run_dust.position = Vector2(-facing * 4.0, 0)
 	_run_dust.direction = Vector2(-facing, -0.25)
 	_run_dust.emitting = grounded and moving and budget > 0.3
@@ -162,8 +169,7 @@ func ring_pulse() -> void:
 	_ring_tween.tween_property(_ring, "modulate:a", 0.0, 0.7)
 
 func squash_on(hero: Node2D, amount: float) -> void:
-	if _squash_tween and _squash_tween.is_valid():
-		_squash_tween.kill()
+	stop_squash()
 	var base := hero.scale
 	hero.scale = Vector2(base.x * (1.0 + amount * 0.35), base.y * (1.0 - amount * 0.35))
 	if reduced:
@@ -180,8 +186,7 @@ func reset_effects() -> void:
 	if _ring_tween and _ring_tween.is_valid():
 		_ring_tween.kill()
 	_ring.modulate.a = 0.0
-	if _squash_tween and _squash_tween.is_valid():
-		_squash_tween.kill()
+	stop_squash()
 
 func _process(delta: float) -> void:
 	_time += delta

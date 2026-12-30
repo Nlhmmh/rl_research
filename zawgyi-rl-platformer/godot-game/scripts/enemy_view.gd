@@ -33,10 +33,19 @@ func _ready() -> void:
 	sprite.material = threat
 
 func sync(enemy: Patrol, left: float, right: float, reduced: bool) -> void:
-	visible = left <= enemy.at.x and enemy.at.x <= right
+	var age_since_hit := enemy.tick - enemy.hit_tick
+	var fade := 1.0 if enemy.hp > 0 else 1.0 - smoothstep(2, 22, age_since_hit)
+	modulate.a = fade
+	visible = fade > 0 and left <= enemy.at.x and enemy.at.x <= right
 	if not visible:
 		return
 	position = enemy.at
+	var flash := 1.0 - smoothstep(0, 9, age_since_hit)
+	if not reduced:
+		position.x += enemy.hit_direction * 4 * flash
+	if sprite.material:
+		sprite.set_instance_shader_parameter("bolt_flash", flash * (0.35 if reduced else 0.9))
+		sprite.set_instance_shader_parameter("fade", fade)
 	sprite.flip_h = enemy.direction < 0
 	var pose := &"idle"
 	var age := enemy.tick

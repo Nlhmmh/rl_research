@@ -3,6 +3,8 @@
 Guide a Burmese alchemist through five sections of Himavanta Forest.
 **Play Game** uses `forest_story` (16 gaps). **Watch AI**, Python training
 and evaluation use `forest_classic` (the original three gaps).
+The optional [combat bridge](PROJECT_CONTEXT.md#arcane-bolt-and-combat-v1)
+supports separate research clients. Existing agents stay on classic.
 
 ## Working directory
 
@@ -79,6 +81,12 @@ export GODOT=godot  # When Godot 4.8 is on PATH
   to the last active shrine or entrance and reset the hazards. Checkpoints last only for this run.
   See [Chapter I layouts](PROJECT_CONTEXT.md#chapter-i-layouts) for positions
   and policy compatibility.
+- **Arcane Bolt** unlocks after the first Tay Yi conversation. Tap the staff
+  beside Jump, press F or use the west face button (Xbox X, PlayStation Square).
+  Each press fires once in the direction you face. You can move and jump
+  while casting. The ring clears after 0.6 seconds. Spirits take two hits
+  and Nagas take three. Retries restore enemies and keep the ability.
+  The Guardian and environmental hazards are immune.
 - **Forest enemies** turn to face you. Nagas hold their ground and
   Spirits approach within their patrol area. Jump over low Spirits and Nagas.
   Walk under high Spirits and time your next jump clear of their patrols.

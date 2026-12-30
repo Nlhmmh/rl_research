@@ -1,6 +1,9 @@
 extends RefCounted
 ## Story only. All durations in simulation ticks at 60 Hz.
 const Patrol = preload("res://scripts/forest_patrol.gd")
+const Bolt = preload("res://scripts/arcane_bolt.gd")
+var bolt := Bolt.new()
+var terrain: Array[Rect2] = []
 var enemies: Array[Patrol] = []
 enum Phase { STABLE, WARNING, COLLAPSING, INACTIVE, REGENERATING, WAITING, FALLING, IMPACT, COOLDOWN }
 const LEDGES := [7, 9, 12, 14]
@@ -50,6 +53,8 @@ var fringes: Array[Rect2] = []
 
 
 func _init(ground: Array) -> void:
+	for row: Array in ground:
+		terrain.append(Rect2(row[0], row[2], row[1] - row[0], 540))
 	for route: Array in Patrol.ROUTES:
 		enemies.append(Patrol.new(route, ground[route[0]]))
 	for row: Array in BUSHES:
@@ -77,6 +82,7 @@ var point := Vector2.ZERO
 var actor_index := -1
 
 func reset() -> void:
+	bolt.reset()
 	contact = &"gap"
 	actor_index = -1
 	for enemy in enemies:
@@ -99,7 +105,7 @@ func supports(index: int, x: float) -> bool:
 	return slab.phase == Phase.WARNING
 
 
-func advance(old: Vector2, feet: Vector2, dt: float) -> bool:
+func advance(old: Vector2, feet: Vector2, dt: float, attack := false, travel := 7.5) -> bool:
 	var body := Rect2(feet - Vector2(BODY.x, BODY.y), Vector2(BODY.x * 2, BODY.y))
 	var swept := body.merge(Rect2(body.position + old - feet, body.size))
 	for i: int in LEDGES:
@@ -119,8 +125,16 @@ func advance(old: Vector2, feet: Vector2, dt: float) -> bool:
 				var volume := Rect2(slab.at - Vector2(SPAN / 2, 0), Vector2(SPAN, 34))
 				if slab.age >= FADE and not volume.intersects(swept):
 					slab.enter(Phase.STABLE)
+	for i: int in LEDGES:
+		var slab := fragile[i]
+		var edge := slab.at.x + SPAN / 2
+		terrain[i].end.x = edge if slab.phase in [Phase.STABLE, Phase.WARNING] else edge - SPAN
+	bolt.advance(feet, feet.x - old.x, attack, travel, enemies, terrain)
 	var hit := false
 	for enemy in enemies:
+		if enemy.hp == 0:
+			enemy.tick += 1
+			continue
 		var before := enemy.bounds
 		enemy.advance(feet, dt)
 		var volume := before.merge(enemy.bounds)

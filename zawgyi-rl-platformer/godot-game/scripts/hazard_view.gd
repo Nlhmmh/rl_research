@@ -94,7 +94,7 @@ func sync(step: int, centre: float, width: float, still: bool, db: float, audibl
 		enemies[i].sync(state.enemies[i], left, right, still)
 		var enemy := state.enemies[i]
 		var age := H.Patrol.WARNING_PERIOD - enemy.warning_left
-		if enemy.flying and age < 6 and tick - age > last_enemy_tick and enemies[i].visible:
+		if enemy.hp > 0 and enemy.flying and age < 6 and tick - age > last_enemy_tick and enemies[i].visible:
 			if audible and not warning.playing:
 				warning.volume_db = db - 12
 				warning.play()

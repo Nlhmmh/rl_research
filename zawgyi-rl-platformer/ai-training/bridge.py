@@ -11,6 +11,9 @@ GAME = Path(__file__).resolve().parents[1] / "godot-game"
 
 
 class Bridge:
+    def __init__(self, *, combat_v1: bool = False) -> None:
+        self.combat_v1 = combat_v1
+
     def __enter__(self):
         self.lines = Queue()
         self.process = subprocess.Popen(
@@ -21,6 +24,7 @@ class Bridge:
                 str(GAME),
                 "--script",
                 "res://tools/bridge.gd",
+                *(["--", "--combat-v1"] if self.combat_v1 else []),
             ],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,

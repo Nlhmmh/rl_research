@@ -7,6 +7,8 @@ extends Node2D
 
 const Sim = preload("res://scripts/environment.gd")
 const Fx = preload("res://scripts/fx_config.gd")
+const BoltView = preload("res://scripts/bolt_view.gd")
+var magic: BoltView
 const HERO = preload("res://assets/characters/zawgyi/spritesheet.png")
 const VICTORY = preload("res://assets/characters/zawgyi/zawgyi_victory.png")
 const DEFEAT = preload("res://assets/characters/zawgyi/defeat_nimation.png")
@@ -26,7 +28,7 @@ const OFF_GROUND_STEPS := 10
 const STONE_HUM_RANGE := 260.0
 const FALLS_X := [148.0, 1290.0]
 const FALLS_RANGE := 420.0
-const SFX_PLAYERS := ["Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "Land", "Footstep", "Skid", "Fall", "Timeout", "FallingWhistle", "GapCleared", "EpisodeStart"]
+const SFX_PLAYERS := ["BoltCast", "BoltImpact", "EnemyDefeat", "Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "Land", "Footstep", "Skid", "Fall", "Timeout", "FallingWhistle", "GapCleared", "EpisodeStart"]
 const LOOP_PLAYERS := ["WaterfallLoop", "BirdsLoop", "StoneHumLoop"]
 # Dedicated falling-death presentation timings (presentation only).
 # Phase A: intro (frames 01-02) for 0..0.2 s.
@@ -211,6 +213,10 @@ func _ready() -> void:
 	# once (2 frames at 10 FPS = 200 ms); the loop plays frames
 	# 03-06 and repeats continuously.
 	clip_fall_death_row(hero)
+	if impact:
+		magic = BoltView.new()
+		add_child(magic)
+		magic.setup(hero, layout.hazards.bolt)
 	hero.frame_changed.connect(align_feet)
 	_build_fall_death_fx()
 	for name_id in LOOP_PLAYERS:
@@ -343,8 +349,15 @@ func walk_in(progress: float) -> void:
 	var half_width := hero.sprite_frames.get_frame_texture(&"walk", 0).get_width() * hero.scale.x * 0.5
 	var distance := progress if progress < 0.8 else 0.9 - 2.5 * (1.0 - progress) ** 2
 	hero.position.x = lerpf(left - half_width, _spawn_x, distance / 0.9)
-	var walking := progress > 0.0 and progress < 1.0
-	hero.play(&"walk" if walking else &"idle")
+	# Match stride to the braking curve and plant the feet for the last pixel.
+	var pace := minf(1.0, 5.0 * (1.0 - progress))
+	var walking := progress > 0.0 and _spawn_x - hero.position.x > 1.0
+	if walking:
+		hero.play(&"walk", pace)
+	else:
+		hero.position.x = _spawn_x if progress > 0.0 else hero.position.x
+		hero.play(&"idle")
+		_sfx("Footstep").stop()
 	hero_fx.call("present", hero.position, 1.0, true, walking, false, false, 1.0)
 
 func _fog_reset() -> void:
@@ -633,7 +646,22 @@ func _process(delta: float) -> void:
 		stone.position.y = _stone_base_y + bob
 		stone_fx.position.y = _stone_base_y + bob
 
+func prepare_encounter() -> void:
+	if magic:
+		magic.hide()
+	hero_fx.stop_squash()
+	hero.scale = Vector2.ONE * 82 / 444
+	hero.offset = Vector2(0, -196)
+	hero.play(&"idle")
+	_sfx("Footstep").stop()
+	_was_running = false
+	_steps_since_footstep = 0
+	hero_fx.present(hero.position, -1.0 if hero.flip_h else 1.0, true, false, false, false, 1.0)
+
+
 func restore_story(env: Sim) -> void:
+	if magic:
+		magic.bursts.clear()
 	traps.voice.stop()
 	cancel_fall_death()
 	_fog_reset()
@@ -662,6 +690,19 @@ func render(env: Sim) -> void:
 	if snap_now:
 		_camera_snap_pending = false
 	view = camera_visible_size()
+	if magic:
+		var bolt := env.hazards.bolt
+		magic.visible = not env.is_terminal()
+		if env.steps == 0:
+			magic.bursts.clear()
+		magic.sync(step_edge, reduced_motion)
+		if step_edge and magic.visible:
+			if bolt.released:
+				_play_sfx("BoltCast")
+			if bolt.impacts:
+				_play_sfx("BoltImpact")
+			if bolt.defeated:
+				_play_sfx("EnemyDefeat")
 	if traps:
 		traps.sync(env.steps, camera.get_screen_center_position().x,
 			view.x, reduced_motion, _effects_db, _can_play() and not env.is_terminal())
@@ -724,7 +765,14 @@ func render(env: Sim) -> void:
 		var pose := "walk" if env.vx else "idle"
 		if not env.grounded:
 			pose = "rise" if env.vy < 0 else "fall"
-		hero.play(pose)
+		if magic and magic.state.frame() < 6:
+			if hero.animation != &"cast":
+				hero_fx.stop_squash()
+			magic.pose(hero)
+		else:
+			if magic:
+				hero.flip_h = magic.state.facing < 0
+			hero.play(pose)
 	# --- transition-driven character effects (actual state edges only) ---
 	if step_edge and not terminal and not _intro_active:
 		var facing := -1.0 if hero.flip_h else 1.0
@@ -741,7 +789,8 @@ func render(env: Sim) -> void:
 				impact.pulse(15)
 			_play_sfx("Land")
 			hero_fx.call("burst", true, strength)
-			hero_fx.call("squash_on", hero, strength * (0.4 if reduced_motion else 1.0))
+			if hero.animation != &"cast":
+				hero_fx.call("squash_on", hero, strength * (0.4 if reduced_motion else 1.0))
 			if prev_vy > LAND_SHAKE_VY and not reduced_motion and (not impact or impact.kind == &""):
 				_land_offset = 2.5
 		if was_grounded and not env.grounded and env.vy < 0.0:
@@ -773,4 +822,6 @@ func render(env: Sim) -> void:
 		_set_loop_volumes(env.x)
 		_was_running = now_running
 		hero_fx.call("present", hero.position, facing, env.grounded, env.vx != 0.0, env.vy < -20.0, env.vy > 20.0, budget)
+		if hero.animation == &"cast":
+			hero_fx.staff_tip(BoltView.TIPS[hero.frame] * Vector2(facing, 1))
 	_prev = {"grounded": env.grounded, "vy": env.vy, "vx": env.vx, "steps": env.steps, "reason": env.reason}

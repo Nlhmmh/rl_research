@@ -1,5 +1,8 @@
 [gd_scene format=3 uid="uid://cau5127ruae4w"]
 
+[ext_resource type="AudioStream" path="res://assets/audio/effects/EnemyDefeat.wav" id="EnemyDefeat"]
+[ext_resource type="AudioStream" path="res://assets/audio/effects/BoltImpact.wav" id="BoltImpact"]
+[ext_resource type="AudioStream" path="res://assets/audio/effects/BoltCast.wav" id="BoltCast"]
 [ext_resource type="Script" uid="uid://bf7rinnvfcyp3" path="res://scripts/forest.gd" id="1"]
 [ext_resource type="Texture2D" uid="uid://dlbqf1f4akfpn" path="res://assets/backgrounds/parallax/sky.png" id="2"]
 [ext_resource type="AudioStream" uid="uid://i35qyc6tyjkr" path="res://assets/audio/effects/zawgyi_stone_pickup.mp3" id="3"]
@@ -158,3 +161,12 @@ stream = ExtResource("25")
 
 [node name="StoneHumLoop" type="AudioStreamPlayer" parent="." unique_id=567564831]
 stream = ExtResource("26")
+
+[node name="BoltCast" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("BoltCast")
+
+[node name="BoltImpact" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("BoltImpact")
+
+[node name="EnemyDefeat" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("EnemyDefeat")

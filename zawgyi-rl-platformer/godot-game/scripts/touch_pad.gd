@@ -23,6 +23,17 @@ const PRESS_SECONDS := 0.09
 const RELEASE_SECONDS := 0.18
 const BREATHE_SECONDS := 1.75
 
+const ICON = preload("res://assets/ui/icons/icon-arcane-bolt.png")
+var cooldown := 0.0:
+	set(value):
+		if cooldown != value:
+			cooldown = value
+			queue_redraw()
+
+func activate() -> void:
+	if not reduced_motion:
+		_spawn_activation()
+
 var glyph := ""
 # Mirrored held state (main.gd via set_held); read by _pad_state transition checks.
 var pad_pressed := false
@@ -57,7 +68,7 @@ func setup(key: String, visible_diameter: float, hit_diameter: float) -> void:
 	glyph = key
 	set_diameters(visible_diameter, hit_diameter)
 	set_meta("pad_key", key)
-	tooltip_text = tr({"move_left": "Jump left", "move_right": "Jump right", "leap": "Jump"}[key])
+	tooltip_text = tr({"move_left": "Jump left", "move_right": "Jump right", "leap": "Jump", "attack": "Arcane Bolt"}[key])
 	accessibility_name = tooltip_text
 	resized.connect(queue_redraw)
 
@@ -181,7 +192,7 @@ func _draw() -> void:
 		return
 	var c := size * 0.5
 	var r := _visible_diameter * 0.5 * _vis_scale
-	var jump := _is_jump()
+	var jump := _is_jump() or glyph == "attack"
 	var held := pad_pressed
 	var bg_alpha := lerpf(BG_ALPHA_HELD if held else BG_ALPHA_IDLE, BG_ALPHA_HELD, _glow) if held else BG_ALPHA_IDLE
 	var outline_base := JUMP_OUTLINE if jump else MOVE_OUTLINE
@@ -211,7 +222,13 @@ func _draw_glyph(c: Vector2, r: float, ink: Color) -> void:
 	var lw := clampf(r * 0.10, 2.75, 5.0)
 	var w := r * 0.34
 	var h := r * 0.40
-	if glyph == "move_left":
+	if glyph == "attack":
+		draw_circle(c, r * 0.85, Color("08684988"))
+		draw_texture_rect(ICON, Rect2(c - Vector2.ONE * r * 0.81, Vector2.ONE * r * 1.62), false)
+		if cooldown > 0:
+			draw_circle(c, r * 0.85, Color("071c19aa"))
+			draw_arc(c, r * 0.92, -PI / 2, TAU * cooldown - PI / 2, 48, JUMP_ICON, 3, true)
+	elif glyph == "move_left":
 		draw_polyline(PackedVector2Array([c + Vector2(w, -h), c + Vector2(-w * 0.72, 0), c + Vector2(w, h)]), ink, lw, true)
 	elif glyph == "move_right":
 		draw_polyline(PackedVector2Array([c + Vector2(-w, -h), c + Vector2(w * 0.72, 0), c + Vector2(-w, h)]), ink, lw, true)

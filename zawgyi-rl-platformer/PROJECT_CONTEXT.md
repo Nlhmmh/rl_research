@@ -221,7 +221,7 @@ windows.
 | `Foreground` | `foreground.gd` (creates its own Parallax2D fern child) |
 | `FoliageFrame` | `Parallax2D` z30, scroll (1.15,1) → `Art`; flipped continuation duplicated by `forest.gd` |
 | `ParallaxController`, `Camera` | `parallax_controller.gd` (§11.3); `Camera2D` (480,270) with `ResponsiveCamera` (§11.2) |
-| 15 `AudioStreamPlayer`s | Pickup, VictorySparkle, VictoryFanfare, Jump, Land, Footstep, Skid, Fall, Timeout, FallingWhistle, GapCleared, EpisodeStart, WaterfallLoop, BirdsLoop, StoneHumLoop (§11.9) |
+| 18 `AudioStreamPlayer`s | BoltCast, BoltImpact, EnemyDefeat, Pickup, VictorySparkle, VictoryFanfare, Jump, Land, Footstep, Skid, Fall, Timeout, FallingWhistle, GapCleared, EpisodeStart, WaterfallLoop, BirdsLoop, StoneHumLoop (§11.9) |
 
 ## 5. Simulator contract (`scripts/environment.gd`)
 
@@ -427,9 +427,44 @@ It appends the interrupted patrol x relative to player feet, patrol heading,
 bob phase in ticks modulo 150, warning cooldown and alert progress in ticks.
 Neither diagnostic feeds classic policies.
 
+### Arcane Bolt and combat-v1
+
+The first Tay Yi conversation unlocks the attack and shows a localized hint.
+Checkpoint retries preserve the unlock and reset patrols, HP, shots and cooldown.
+The Guardian and hazards are outside the damage target list.
+
+`scripts/arcane_bolt.gd` captures facing at activation. After 12 ticks the
+staff thrust releases one horizontal bolt on frame four. It travels 7.5 px
+per tick (450 px/s) for up to 410 px beyond the muzzle. The next activation
+is available 36 ticks after the previous one. A horizontal sweep includes
+the space from the player to the staff tip. A hit consumes the bolt and
+removes 1 HP. Spirits start with 2 HP and Nagas with 3. Zero HP disables
+contact before that tick's player collision check. Flash, recoil, fade and
+particles have no physical effect. The cast sheet uses measured frame
+bounds and foot anchors in `scripts/bolt_view.gd`.
+
+From `ai-training/`, use `with Bridge(combat_v1=True) as bridge:` after
+`from bridge import Bridge`. Read `bridge.contract`, reset with `bridge.send()`
+and step with `bridge.send(action)`. Both slots run the same Godot story
+simulation with the ability unlocked, no cinematics and a 6,000-step limit.
+Goal, fall or timeout ends an episode. The v2 progress reward gives no
+bonus for attacking, hitting or defeating an enemy.
+
+- Mapping `combat-v1` retains IDs 0–5 and adds 6 to request a cast with
+  the same movement. Each step is a discrete action. Requests during
+  cooldown are discarded.
+- Observation `combat-v1` has 67 values. The eight base features precede
+  facing, cast direction and cooldown ticks. Each patrol in ROUTES order
+  adds relative x/y (px), HP, x/y velocity (px/s) and v2 state ID.
+  Two shot slots add relative x/y, direction and remaining range (px),
+  oldest first with zero padding. Relative positions use player feet.
+- The bridge provides partial observations. It omits dynamic hazard timers
+  and ledge heights. Classic Q keys, policy inference, training CLI and
+  deployment formats do not support combat.
+
 ### Classic research contract
 
-The following numeric constants and §6 describe classic. The bridge creates
+The following numeric constants and §6 describe classic. By default the bridge creates
 two independent classic simulators. Existing JSON level ID `himavanta-01`
 means classic only. Watch AI validates the same contract. Story uses the
 selected width, goal and gap endpoints in the same formulas. Gap width / 100
@@ -438,8 +473,7 @@ Identical v2 inputs can represent a safe ledge or one about to collapse.
 A future `forest_story` observation v1 should add relative surface heights,
 thorn bounds, support flags, ledge phases and time remaining, plus boulder
 offsets, velocities, phases, trigger occupancy and timers in fixed placement
-order. This proposal is inactive. The 1200-step AI limit cannot cover this route. Story training and policy
-loading are unavailable pending a separate versioned contract and budget.
+order. This proposal is inactive. The 1200-step AI limit cannot cover this route. The combat bridge supports simulation only.
 The training bridge loads no scenery and never invokes human respawn.
 
 Deterministic, explicitly stepped `RefCounted` environment. No rendering,
@@ -508,19 +542,21 @@ goal completion and step efficiency must be checked separately.
 
 ## 7. Input and controls
 
-Runtime InputMap actions (`controls.gd`, 53 lines): `move_left` [A,←],
+Runtime InputMap actions (`controls.gd`): `move_left` [A,←],
 `move_right` [D,→], `leap` [W,↑,Space], `pause_game` [P,Esc], `restart` [R].
 Hold a direction while jumping for sideways jumps. `controls.action()`
-returns Sim IDs directly (direction 0/1/2 + 3 if leap). `S` is unassigned.
+returns Sim IDs directly (direction 0/1/2 + 3 if leap + 6 for a fresh
+`attack` press on F, controller X or the staff pad). `S` is unassigned.
 P/Esc pauses/resumes; R restarts. Focus loss suspends, clears held/touch
 input, and auto-pauses; focus regain resumes audio.
 
-Touch (`touch_pad.gd`, 221 lines): custom-drawn discs (no StyleBox); hit
-rect = diameter+12, visuals centred. Left/right 102px, leap 126px visible
-(aspect-scaled by `clamp(pads.h/540,1,1.35)` via `set_diameters()` on resize,
+Touch (`touch_pad.gd`): custom-drawn discs (no StyleBox); hit
+rect = diameter+12, visuals centred. Left/right and attack 102px, leap 126px visible
+(scaled to fit safe width and by `clamp(pads.h/540,1,1.35)` via `set_diameters()` on resize,
 hit = diameter+12); leap disc bottom-right with breathe glow, activation
 ripple + particles on fresh press only; fresh press vibrates handheld 28ms for movement or 35ms for leap
-unless reduced motion. Touch tracking is by screen-touch index against pad
+unless reduced motion. Successful bolt releases trigger a 35ms pulse and
+a ripple unless motion is reduced. The ring tracks cooldown. Touch tracking is by screen-touch index against pad
 rects; released touches always clear pads. Touch controls appear on touch
 devices and web. The full-screen pads overlay is click-through
 (`MOUSE_FILTER_IGNORE`) so Pause stays reachable; movement is tracked via
@@ -957,6 +993,10 @@ wildlife tier ∧ ¬reduced; reduced pauses flapping.
 Keep the character separate from ambient wildlife.
 
 ### 11.9 Audio
+
+Three synthesized WAV cues in `assets/audio/effects/` provide the cast,
+impact and defeat sounds through the existing effects volume and pause controls.
+No dedicated combat recordings were supplied.
 
 16 MP3s in `assets/audio/`: music loop 40s (−12dB base, loops in code) and
 15 effects (birds 16s, waterfall 12s, stone hum 8s, pickup 2.15s,
@@ -1553,22 +1593,22 @@ static landing page linking to `./zawgyi/`.
 
 ## 15. Assets inventory
 
-**Runtime (`godot-game/assets/`, 78 files excl. `.import` sidecars):**
+**Selected runtime assets under `godot-game/assets/`**
 
 | Directory | Count | Contents |
 | --- | ---: | --- |
-| `audio/` | 16 | Music loop + 15 effects (§11.9) |
+| `audio/` | 19 | Music loop + 18 effects (§11.9) |
 | `backgrounds/` | 9 | Menu background + leaf SVG + 7 parallax sheets (2172×724) |
 | `branding/` | 1 | `alchemist-emblem.png` (icon/favicon) |
-| `characters/zawgyi/` | 4 | `spritesheet.png`, `zawgyi_victory.png`, `defeat_nimation.png`, `fall_death.png` |
+| `effects/arcane-bolt/` | 3 | Burst, projectile and impact strips |
+| `characters/zawgyi/` | 5 | `sprites/zawgyi-cast.png`, `spritesheet.png`, `zawgyi_victory.png`, `defeat_nimation.png`, `fall_death.png` |
 | `creatures/` | 4 | `flock-frame-0..3.png` only (§11.8) |
 | `fonts/` | 6 | Cinzel, Cormorant, Myanmar TTFs + 3 OFL license texts |
 | `objects/` | 1 | `philosopher-stone.png` (9-frame sheet) |
 | `terrain/` | 10 | 4 platform sprites + fern-fronds + grass-flowers/moss-garden/vines×3 (decor assets; ferns active via `foreground.gd`, others inert per §11.4) |
-| `ui/` | 27 | 6 button PNGs (primary/secondary × normal/hover/pressed) + 21 icon SVGs |
+| `ui/` | 28 | `icons/icon-arcane-bolt.png`, 6 button PNGs (primary/secondary × normal/hover/pressed) + 21 icon SVGs |
 
-Plus `web/icon.png` outside `assets/`. Two `.DS_Store` files sit on disk in
-`assets/` (80 files on disk vs 78 real). Legacy assets mirror a subset under
+Plus `web/icon.png` outside `assets/`. Legacy assets mirror a subset under
 `legacy-web/public/assets/` (18 files): background loop, 3 effect MP3s,
 flattened forest + menu background, emblem, 3 character sheets, stone,
 `terrain/grass-platform.png`, 6 button PNGs.

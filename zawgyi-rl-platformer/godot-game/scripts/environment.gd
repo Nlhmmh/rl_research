@@ -43,6 +43,8 @@ const GAP_SCALE := 300.0
 const VERTICAL_SCALE := 450.0
 const LIMIT := 1200
 const ACTIONS := ["Idle", "Left", "Right", "Jump", "Jump left", "Jump right"]
+const COMBAT_LIMIT := 6000
+const COMBAT_ACTIONS := ACTIONS + ["Bolt", "Bolt left", "Bolt right", "Jump bolt", "Jump bolt left", "Jump bolt right"]
 const CONTRACT := {
 	"schema": 1,
 	"simulation": "explicit-1",
@@ -67,6 +69,7 @@ var total := 0.0
 var timed := true
 
 
+var combat_bridge := false
 var level := CLASSIC
 var ground := GROUND
 var world_width := WIDTH
@@ -91,6 +94,7 @@ func surface(index: int) -> float:
 func reset(_seed: int = 0) -> void:
 	if hazards:
 		hazards.reset()
+		hazards.bolt.unlocked = combat_bridge
 	x = SPAWN
 	y = FLOOR_Y
 	vx = 0
@@ -125,8 +129,10 @@ func is_terminal() -> bool:
 
 func step(action: int) -> void:
 	reward = 0
-	if is_terminal() or action < 0 or action >= ACTIONS.size():
+	if is_terminal() or action < 0 or action >= (COMBAT_ACTIONS.size() if hazards else ACTIONS.size()):
 		return
+	var attack := action >= ACTIONS.size()
+	action %= ACTIONS.size()
 	var old_x := x
 	var old_y := y
 	var walking := grounded
@@ -134,7 +140,7 @@ func step(action: int) -> void:
 	vy = -390.0 if grounded and action >= 3 else vy + 900 * DT
 	x = clampf(x + vx * DT, 0, world_width)
 	y += vy * DT
-	hazard_hit = hazards != null and hazards.advance(Vector2(old_x, old_y), Vector2(x, y), DT)
+	hazard_hit = hazards != null and hazards.advance(Vector2(old_x, old_y), Vector2(x, y), DT, attack, SPEED * 2.5 * DT)
 	grounded = false
 	if vy >= 0:
 		for i in ground.size():
@@ -161,7 +167,7 @@ func step(action: int) -> void:
 		reason = "Goal"
 	elif hazard_hit or y > HEIGHT + 50:
 		reason = "Fall"
-	elif timed and steps >= LIMIT:
+	elif (timed and steps >= LIMIT) or (combat_bridge and steps >= COMBAT_LIMIT):
 		reason = "Timeout"
 	if is_terminal():
 		reward += 100 if reason == "Goal" else -40
@@ -219,8 +225,38 @@ static func key(v: Array) -> String:
 	)
 
 
-func snapshot() -> Dictionary:
+func combat_contract() -> Dictionary:
+	var features: Array = CONTRACT.features + ["facing", "castDirection", "cooldownTicks"]
+	for i in hazards.enemies.size():
+		for field in ["dx", "dy", "hp", "vx", "vy", "state"]:
+			features.append("enemy%d.%s" % [i, field])
+	for i in 2:
+		for field in ["dx", "dy", "direction", "remaining"]:
+			features.append("bolt%d.%s" % [i, field])
+	return {"schema": 1, "simulation": "story-combat-v1", "level": STORY,
+		"observation": "combat-v1", "mapping": "combat-v1", "reward": "v2",
+		"actions": COMBAT_ACTIONS, "features": features, "limit": COMBAT_LIMIT}
+
+
+func observe_combat_v1() -> Array:
 	var obs := observe()
+	var bolt := hazards.bolt
+	obs.append_array([bolt.facing, bolt.direction, bolt.cooldown])
+	for enemy in hazards.enemies:
+		obs.append_array([enemy.at.x - x, enemy.at.y - y, enemy.hp,
+			enemy.velocity.x, enemy.velocity.y, enemy.state])
+	# At most two live shots (55 ticks of flight, 36 ticks apart).
+	for i in 2:
+		if i < bolt.shots.size():
+			var shot := bolt.shots[i]
+			obs.append_array([shot.at.x - x, shot.at.y - y, shot.direction, bolt.RANGE - shot.distance])
+		else:
+			obs.append_array([0, 0, 0, 0])
+	return obs
+
+
+func snapshot() -> Dictionary:
+	var obs := observe_combat_v1() if combat_bridge else observe()
 	return {
 		"x": x,
 		"y": y,
@@ -236,5 +272,5 @@ func snapshot() -> Dictionary:
 		"furthest": furthest,
 		"gaps": gaps,
 		"obs": obs,
-		"key": key(obs)
+		"key": null if combat_bridge else key(obs)
 	}

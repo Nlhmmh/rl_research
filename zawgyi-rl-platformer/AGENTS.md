@@ -24,7 +24,7 @@ Paths here are relative to the game directory, `zawgyi-rl-platformer/`.
 - Use typed GDScript, explicit preloads, small scenes and Control nodes.
   Render simulation state. Keep camera, animation and UI out of simulation.
   Preserve explicit 1/60 s steps and independent resets in every path.
-  Human Play has unlimited time. AI stops on goal, fall or step 1,200.
+  Human Play has unlimited time. Classic AI stops on goal, fall or step 1,200. Combat-v1 allows 6,000 steps.
 - Keep Chapter I hazards in `godot-game/scripts/forest_hazards.gd` and their
   presentation in `godot-game/scripts/hazard_view.gd`. Only story creates
   hazard state. Keep fixed-tick patrols in `scripts/forest_patrol.gd` and
@@ -32,6 +32,11 @@ Paths here are relative to the game directory, `zawgyi-rl-platformer/`.
   presentation only. Never append story sensors to classic observations.
   Verify the route, retries and classic policies with
   `tests/game.gd` after changing placements or timings.
+- Keep story combat in `scripts/arcane_bolt.gd` and patrol HP in
+  `scripts/forest_patrol.gd`. Render events in `scripts/bolt_view.gd`.
+  Preserve unlock on checkpoint retries and clear live shots. Award no
+  damage or defeat rewards. Use the opt-in combat-v1 bridge for expanded
+  actions and observations. Keep classic training and deployment separate.
 - Route grounded human encounters through `main.gd`’s `_dispatch_story()`.
   Keep banners, skip handling, journey timing and debug jumps outside the
   simulator. Keep debug actions gated by `OS.is_debug_build()` and exclude

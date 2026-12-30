@@ -90,8 +90,8 @@ var web_input: JavaScriptObject
 var web_selected: JavaScriptObject
 var web_loaded: JavaScriptObject
 var web_reader: JavaScriptObject
-const FOREST_SFX := ["Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "Land", "Footstep", "Skid", "Fall", "Timeout", "FallingWhistle", "GapCleared", "EpisodeStart"]
-const FOREST_AUDIO := ["Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "Land", "Footstep", "Skid", "Fall", "Timeout", "FallingWhistle", "GapCleared", "EpisodeStart", "WaterfallLoop", "BirdsLoop", "StoneHumLoop"]
+const FOREST_SFX := ["BoltCast", "BoltImpact", "EnemyDefeat", "Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "Land", "Footstep", "Skid", "Fall", "Timeout", "FallingWhistle", "GapCleared", "EpisodeStart"]
+const FOREST_AUDIO := ["BoltCast", "BoltImpact", "EnemyDefeat", "Pickup", "VictorySparkle", "VictoryFanfare", "Jump", "Land", "Footstep", "Skid", "Fall", "Timeout", "FallingWhistle", "GapCleared", "EpisodeStart", "WaterfallLoop", "BirdsLoop", "StoneHumLoop"]
 var intro: ChapterIntro
 var intro_done := true
 var intro_skip_requested := false
@@ -530,12 +530,16 @@ func _touch() -> void:
 	# hud already sits inside screen.safe; bottom/edge margins come from there.
 	screen.pin(pads, left, Control.PRESET_BOTTOM_LEFT)
 	var touch_pads: Array[TouchPad] = []
-	for key: String in ["move_left", "move_right", "leap"]:
+	for key: String in ["move_left", "move_right", "attack", "leap"]:
 		var pad := TouchPad.new()
 		var diameter := 126.0 if key == "leap" else 102.0
 		pad.setup(key, diameter, diameter + 12.0)
 		pad.reduced_motion = screen.reduced
-		if key == "leap":
+		if key == "attack":
+			screen.pin(pads, pad, Control.PRESET_BOTTOM_RIGHT)
+			pad.visible = env.hazards.bolt.unlocked
+			pad.cooldown = float(env.hazards.bolt.cooldown) / env.hazards.bolt.COOLDOWN
+		elif key == "leap":
 			pad.breathe_on = not screen.reduced
 			screen.pin(pads, pad, Control.PRESET_BOTTOM_RIGHT)
 			pad.start_breathe()
@@ -545,13 +549,17 @@ func _touch() -> void:
 		touch_pads.append(pad)
 	var arrange := func() -> void:
 		var scale := clampf(pads.size.y / 540.0, 1.0, 1.35)
+		if pads.size.x > 0:
+			scale = minf(scale, pads.size.x / 530.0)
 		# The hit rectangle extends six design pixels past each side of the disc.
 		left.add_theme_constant_override("separation", roundi(2.0 * scale))
 		for pad: TouchPad in touch_pads:
 			var diameter := 126.0 if pad.glyph == "leap" else 102.0
 			pad.set_diameters(diameter * scale, (diameter + 12.0) * scale)
-			if pad.glyph == "leap":
-				pad.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+			if pad.glyph in ["leap", "attack"]:
+				pad.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE)
+				if pad.glyph == "attack":
+					pad.position -= Vector2(142, 12) * scale
 	pads.resized.connect(arrange)
 	arrange.call()
 
@@ -731,6 +739,8 @@ func _reset_episode(start: bool, checkpoint := -1) -> void:
 			visits_finished = [1, 2, 3, 5, 4, 5, 5, 5][section]
 		_input_hold = not _inputs_released()
 	if not watching:
+		env.hazards.bolt.unlocked = debug_run
+		_sync_attack()
 		notice.text = "Journey begins" if controls.regions or DisplayServer.is_touchscreen_available() else "Move with A/D or arrows. Jump with Space, W or Up."
 		notice_deferred = (want_intro or encounter_pending) and forest != null
 		if notice_deferred:
@@ -965,6 +975,7 @@ func _respawn() -> void:
 	_input_hold = false
 	_hold_index = -1
 	_hold_key = -1
+	_sync_attack()
 	forest.restore_story(env)
 	running = true
 	_audio()
@@ -1012,6 +1023,8 @@ func _physics_process(_delta: float) -> void:
 		_hold_key = -1
 	for i in range(speed if watching else 1):
 		env.step(policy.choose(env.observe()) if watching else (0 if _input_hold else controls.action()))
+		if not watching:
+			_sync_attack()
 		if not watching and forest.checkpoints.advance(env):
 			if forest.impact and not env.is_terminal():
 				forest.impact.pulse(18, true, true)
@@ -1096,11 +1109,23 @@ func _input(event: InputEvent) -> void:
 		pause()
 	elif event.is_action_pressed("restart"):
 		restart()
-	elif not watching and running:
+	elif not watching and running and not _input_hold:
 		controls.touch(event)
 		_pad_state()
 		if event is InputEventKey and event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_SPACE]:
 			get_viewport().set_input_as_handled()
+
+
+func _sync_attack() -> void:
+	var bolt := env.hazards.bolt
+	var pad: TouchPad = controls.regions.get("attack")
+	if pad:
+		pad.visible = bolt.unlocked
+		pad.cooldown = float(bolt.cooldown) / bolt.COOLDOWN
+		if bolt.released:
+			pad.activate()
+	if bolt.released and not env.is_terminal() and forest.impact and not screen.reduced:
+		forest.impact.pulse(35, false, true)
 
 
 func _reset_pads() -> void:
@@ -1119,7 +1144,7 @@ func _pad_state() -> void:
 			var held := controls.held(key)
 			var was: bool = pad.get("pad_pressed")
 			pad.call("set_held", held)
-			if held and not was and not screen.reduced:
+			if key != "attack" and held and not was and not screen.reduced:
 				if forest and forest.impact:
 					forest.impact.pulse(35 if key == "leap" else 28)
 				else:
@@ -1402,7 +1427,11 @@ func _dispatch_story() -> bool:
 	if trials_enabled and visits_finished < Tay.VISITS.size():
 		if not _visit_due():
 			return false
-		if not is_instance_valid(banner_active):
+		if is_instance_valid(banner_active):
+			# Physics stops here, before the banner has finished fading.
+			if forest.hero.animation != &"idle":
+				forest.prepare_encounter()
+		else:
 			_begin_tay()
 	elif forest.guardian.ready_for(env.x):
 		_begin_guardian()
@@ -1428,6 +1457,7 @@ func _begin_tay() -> void:
 	_reset_pads()
 	hud.hide()
 	forest.set_camera_frozen(true)
+	forest.prepare_encounter()
 	encounter = Tay.new()
 	forest.add_child(encounter)
 	encounter.finished.connect(_conversation_finished, CONNECT_ONE_SHOT)
@@ -1441,6 +1471,7 @@ func _begin_guardian() -> void:
 	controls.clear()
 	_reset_pads()
 	hud.hide()
+	forest.prepare_encounter()
 	encounter = forest.guardian
 	encounter.finished.connect(_conversation_finished, CONNECT_ONE_SHOT)
 	encounter.start(forest, screen, settings.get_value("game", "effects", 1.0))
@@ -1452,6 +1483,7 @@ func _begin_discovery(altar: Discovery) -> void:
 	controls.clear()
 	_reset_pads()
 	hud.hide()
+	forest.prepare_encounter()
 	encounter = altar
 	altar.acquired.connect(_save_relic, CONNECT_ONE_SHOT)
 	altar.revealed.connect(_restore_music.bind(true), CONNECT_ONE_SHOT)
@@ -1546,6 +1578,10 @@ func _conversation_finished() -> void:
 		if visits_finished in [1, 2, 3]:
 			_show_trial(visits_finished - 1, false)
 			forest.get_node("EpisodeStart").play()
+		if visits_finished == 0:
+			env.hazards.bolt.unlocked = true
+			_sync_attack()
+			notice.text = tr("Arcane Bolt: tap the staff or press F.")
 		visits_finished += 1
 	encounter.cancel()
 	encounter = null

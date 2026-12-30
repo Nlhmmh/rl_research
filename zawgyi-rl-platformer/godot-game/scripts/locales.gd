@@ -3,6 +3,8 @@ extends RefCounted
 static var installed := false
 
 const MY := {
+	"Arcane Bolt": "မှော်ကျည်",
+	"Arcane Bolt: tap the staff or press F.": "မှော်ကျည်ပစ်ရန် တောင်ဝှေးပုံ သို့မဟုတ် F ကိုနှိပ်ပါ။",
 	"Debug Tools": "စမ်းသပ်ကိရိယာများ",
 	"Campaign progress will not be saved.": "စမ်းကစားမှုကို သိမ်းမည်မဟုတ်ပါ။",
 	"Jump to Section": "အပိုင်းရွေးရန်",

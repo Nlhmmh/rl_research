@@ -1,6 +1,8 @@
 shader_type canvas_item;
 
 // Coordinates on the original sheets at half resolution, independent of import scale.
+instance uniform float bolt_flash = 0.0;
+instance uniform float fade = 1.0;
 instance uniform vec4 eyes;
 instance uniform vec4 energy; // strength, pulse, source units per world pixel, naga
 instance uniform float contact = 0.0;
@@ -25,5 +27,6 @@ void fragment() {
 		(0.55 + 0.38 * heat) * (1.0 - smoothstep(0.3, 1.45, d)));
 	body = mix(body, fire, 1.0 - smoothstep(1.05, 2.45 + heat * 0.45, d));
 	COLOR.rgb = mix(rim, body, COLOR.a);
-	COLOR.a = max(COLOR.a, edge * min(0.94, 0.52 + heat * 0.35));
+	COLOR.rgb = mix(COLOR.rgb, vec3(0.86, 1.0, 0.8), bolt_flash);
+	COLOR.a = max(COLOR.a, fade * edge * min(0.94, 0.52 + heat * 0.35));
 }
