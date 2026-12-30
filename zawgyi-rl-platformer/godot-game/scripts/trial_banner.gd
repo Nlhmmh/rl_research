@@ -12,10 +12,6 @@ const TRIALS := [
 var fade: Tween
 
 
-func remaining() -> float:
-	return maxf(0, 2.15 - fade.get_total_elapsed_time())
-
-
 func present(ui: Fantasy, stage: int, completed: bool) -> void:
 	var trial: Array = TRIALS[stage]
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

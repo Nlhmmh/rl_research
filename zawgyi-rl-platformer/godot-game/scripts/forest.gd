@@ -128,6 +128,8 @@ func _register_death_frames(frames: SpriteFrames, name_id: String, first: int, c
 const StoryForest = preload("res://scripts/story_forest.gd")
 var layout := Sim.new()
 const HazardView = preload("res://scripts/hazard_view.gd")
+const Discovery = preload("res://scripts/relic_discovery.gd")
+var discovery: Discovery
 var guardian: Node2D
 var traps: HazardView
 var checkpoints: StoryForest
@@ -149,7 +151,7 @@ func _ready() -> void:
 		checkpoints.z_index = 1
 		checkpoints.build(layout)
 		if DisplayServer.get_name() != "headless":
-			build_guardian()
+			build_sanctuary()
 		traps = HazardView.new(layout.hazards)
 		add_child(traps)
 		var overlay := CanvasLayer.new()
@@ -182,22 +184,28 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(fit)
 	fit()
 	camera.set_reduced_motion(reduced_motion)
-	# Grounded terrain (presentation only): one complete platform sprite per
+	# Grounded terrain (presentation only): complete platform artwork per
 	# segment, surface line aligned to layout.surface(i) from measured anchors; see terrain/.
 	terrain = TerrainRendererC.build($Platforms, $Decor, layout)
-	stone.sprite_frames = SpriteFrames.new()
-	clip(stone, "shine", STONE, 0, 9, 8)
-	_stone_base_y = layout.surface(layout.ground.size() - 1) - 17
-	stone.position = Vector2(layout.goal, _stone_base_y)
-	stone.scale = Vector2.ONE * 36 / 272
-	stone.play("shine")
-	stone_fx.position = Vector2(layout.goal, _stone_base_y)
+	if layout.level == Sim.STORY:
+		stone.hide()
+		stone_fx.hide()
+		stone_fx.process_mode = PROCESS_MODE_DISABLED
+	else:
+		stone.sprite_frames = SpriteFrames.new()
+		clip(stone, "shine", STONE, 0, 9, 8)
+		_stone_base_y = layout.surface(layout.ground.size() - 1) - 17
+		stone.position = Vector2(layout.goal, _stone_base_y)
+		stone.scale = Vector2.ONE * 36 / 272
+		stone.play("shine")
+		stone_fx.position = Vector2(layout.goal, _stone_base_y)
 	hero.sprite_frames = SpriteFrames.new()
 	clip(hero, "idle", HERO, 0, 2, 2)
 	clip(hero, "walk", HERO, 2, 4, 1 / 0.14)
 	clip(hero, "rise", HERO, 6, 1, 6)
 	clip(hero, "fall", HERO, 7, 1, 6)
-	clip(hero, "win", VICTORY, 0, 8, 6, false)
+	if layout.level != Sim.STORY:
+		clip(hero, "win", VICTORY, 0, 8, 6, false)
 	clip(hero, "lose", DEFEAT, 0, 8, 8, false)
 	# Dedicated falling-death animations: intro plays frames 01-02
 	# once (2 frames at 10 FPS = 200 ms); the loop plays frames
@@ -218,6 +226,9 @@ func apply_effects(tier: int, is_reduced: bool) -> void:
 		camera.call("set_reduced_motion", is_reduced)
 	if not is_node_ready():
 		return
+	if discovery:
+		discovery.reduced = is_reduced
+		discovery.mote_count = mini(20, Fx.ambient_particles(tier))
 	if checkpoints:
 		checkpoints.apply_quality(tier, is_reduced)
 	if terrain != null and terrain.has_method("apply_quality"):
@@ -241,9 +252,17 @@ func fit(vp := Vector2.ZERO) -> void:
 	view = vp / camera.zoom.x if camera and camera.zoom.x > 0.0 else Vector2(Sim.WIDTH, Sim.HEIGHT)
 
 
+func build_sanctuary() -> void:
+	build_guardian()
+	discovery = Discovery.new()
+	discovery.position = Vector2(layout.goal + 40, layout.surface(16))
+	discovery.z_index = 2
+	add_child(discovery)
+
+
 func build_guardian() -> void:
 	guardian = load("res://scenes/stone_guardian.tscn").instantiate()
-	guardian.position = Vector2(layout.ground[16][0] + 422, layout.surface(16))
+	guardian.position = Vector2(Sim.GUARDIAN_ENTRY + guardian.approach, layout.surface(16))
 	guardian.z_index = 2
 	add_child(guardian)
 
@@ -608,7 +627,7 @@ func _process(delta: float) -> void:
 	if _fall_death_active:
 		_fall_death_time += delta
 		_update_fall_death(delta)
-	if not reduced_motion:
+	if layout.level != Sim.STORY and not reduced_motion:
 		# Stone bob is visual only; the AnimatedSprite keeps its shine loop.
 		var bob := sin(Time.get_ticks_msec() / 1000.0 * 1.4) * 3.0
 		stone.position.y = _stone_base_y + bob
@@ -652,9 +671,10 @@ func render(env: Sim) -> void:
 		hero.position = Vector2(env.x, minf(env.y, Sim.HEIGHT - 12))
 		if env.vx != 0.0:
 			hero.flip_h = env.vx < 0
-	stone.visible = env.reason != "Goal"
-	stone_fx.visible = env.reason != "Goal"
+	stone.visible = layout.level != Sim.STORY and env.reason != "Goal"
+	stone_fx.visible = stone.visible
 	if env.steps == 0:
+		_prev_gaps = env.gaps
 		if camera and camera.has_method("reset_smoothing_state"):
 			camera.call("reset_smoothing_state")
 		for name_id in SFX_PLAYERS:
@@ -670,6 +690,8 @@ func render(env: Sim) -> void:
 		# jumping, normal falling and the ground collapse animation
 		# must not override it.
 		pass
+	elif env.reason == "Goal" and layout.level == Sim.STORY:
+		hero.play("idle")
 	elif env.reason == "Goal":
 		if camera and camera.has_method("begin_victory_zoom"):
 			camera.call("begin_victory_zoom")

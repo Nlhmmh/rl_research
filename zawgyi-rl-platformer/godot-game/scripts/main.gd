@@ -1,5 +1,14 @@
 extends Node2D
 
+signal relic_discovery_finished(id: String)
+
+const RelicUI = preload("res://scripts/relic_acquisition.gd")
+var deaths := 0
+var chapter_done := false
+enum DebugStart { SHRINE_1, SHRINE_2, SHRINE_3, COURAGE, TRUST, DETERMINATION, SANCTUARY, TAY, GUARDIAN, RELIC, RESULT }
+var debug_run := false
+var journey_ticks := 0
+const Discovery = preload("res://scripts/relic_discovery.gd")
 const Sim = preload("res://scripts/environment.gd")
 const Forest = preload("res://scenes/forest.tscn")
 const Policy = preload("res://scripts/policy.gd")
@@ -126,12 +135,28 @@ func _sync_web_loading_preferences() -> void:
 
 
 func _audio() -> void:
+	if chime_tween and chime_tween.is_valid():
+		if suspended:
+			chime_tween.pause()
+		else:
+			chime_tween.play()
+	if is_instance_valid(intro):
+		intro.process_mode = PROCESS_MODE_DISABLED if suspended else PROCESS_MODE_INHERIT
+	if modal and dialog_name in ["Relic", "ChapterResult"]:
+		modal.process_mode = PROCESS_MODE_DISABLED if suspended else PROCESS_MODE_INHERIT
+	if is_instance_valid(banner_active):
+		banner_active.visible = not modal
+		banner_active.process_mode = PROCESS_MODE_DISABLED if suspended or modal else PROCESS_MODE_INHERIT
 	$Music.volume_db = _music_db()
 	if story:
 		story.process_mode = PROCESS_MODE_DISABLED if suspended else PROCESS_MODE_INHERIT
 	if encounter:
+		encounter.dialogue.cue.stream_paused = suspended
 		encounter.dialogue.process_mode = PROCESS_MODE_DISABLED if suspended else PROCESS_MODE_INHERIT
-	if not intro_done or (story and _music_dipped):
+	if encounter is Discovery:
+		encounter.hum.stream_paused = suspended
+		encounter.cue.stream_paused = suspended
+	if not intro_done or ((story or encounter is Discovery) and _music_dipped):
 		$Music.volume_db = _music_db() - 7.0
 	if not forest and is_instance_valid(music):
 		var on: bool = settings.get_value("game", "music", true)
@@ -160,6 +185,7 @@ func _audio() -> void:
 
 
 func _clear_screen() -> void:
+	debug_run = false
 	_cancel_intro()
 	if web_reader:
 		web_reader.onloadend = null
@@ -280,6 +306,8 @@ func menu() -> void:
 	var landing := Menu.new()
 	landing.build(screen, hud, _menu_play, _music, language, _language_name(), _settings)
 	music = landing.music
+	if OS.is_debug_build():
+		screen.button(_group(Control.PRESET_TOP_LEFT), "Debug Tools", _debug_menu)
 	_audio()
 
 
@@ -339,10 +367,62 @@ func _story_finished() -> void:
 	_input_hold = not _inputs_released()
 
 
-func play(ai: bool) -> void:
+func _debug_menu() -> void:
+	if not OS.is_debug_build() or watching or encounter or story or (forest and dialog_name != "Paused"):
+		return
+	var body := _dialog("Debug Tools", 464, Color("082820fa"))
+	screen.label(body, "Campaign progress will not be saved.", 14, Fantasy.MUTED, true)
+	screen.label(body, "Jump to Section", 16, Fantasy.GOLD)
+	var titles := ["Trial of Courage", "Trial of Trust", "Trial of Determination", "Sacred Sanctuary"]
+	var notes := ["Early forest challenges.", "Unstable platforms and enemies.", "Final platforming challenges.", "Guardian encounter and relic discovery."]
+	for i in titles.size():
+		var item := screen.button(body, "", play.bind(false, i + DebugStart.COURAGE))
+		item.accessibility_name = tr(titles[i])
+		var row := screen.stack(item, true, 10)
+		screen.pin(item, row, Control.PRESET_FULL_RECT)
+		row.offset_left = 12
+		row.offset_right = -12
+		row.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		var icon := TextureRect.new()
+		icon.texture = load("res://assets/ui/icons/%s.svg" % ["Jump", "Start", "History", "Show"][i])
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.custom_minimum_size.x = 18
+		row.add_child(icon)
+		var copy := screen.stack(row, false, 0)
+		copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		screen.label(copy, titles[i], 15, Fantasy.IVORY, true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		screen.label(copy, notes[i], 13, Fantasy.MUTED, true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		screen.label(row, "›", 18, Fantasy.GOLD)
+		row.minimum_size_changed.connect(func() -> void: item.custom_minimum_size.y = maxf(48, row.get_combined_minimum_size().y + 6))
+		if i == 0:
+			item.grab_focus()
+	screen.label(body, "Test Specific Events", 16, Fantasy.GOLD)
+	var grid := GridContainer.new()
+	body.add_child(grid)
+	var events := ["Tay Yi Dialogue", "Guardian Encounter", "Relic Discovery", "Chapter Completion"]
+	for i in events.size():
+		var event := screen.button(grid, events[i], play.bind(false, i + DebugStart.TAY))
+		event.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		event.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	grid.resized.connect(func() -> void: grid.columns = 2 if grid.size.x >= 360 else 1)
+	var jumps := screen.stack(body, true, 6)
+	screen.label(jumps, "Checkpoints", 14, Fantasy.MUTED)
+	for i in 3:
+		screen.button(jumps, ["I", "II", "III"][i], play.bind(false, i))
+	screen.button(footer, "Back to Pause Menu" if forest else "Main Menu", _back)
+
+
+func play(ai: bool, checkpoint := -1) -> void:
+	if checkpoint != -1 and (not OS.is_debug_build() or ai or checkpoint < 0 or checkpoint > DebugStart.RESULT):
+		return
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	_clear_screen()
 	watching = ai
+	debug_run = checkpoint >= 0
+	journey_ticks = 0
+	deaths = 0
+	chapter_done = false
 	env = Sim.new(Sim.CLASSIC if ai else Sim.STORY)
 	forest = Forest.instantiate()
 	forest.layout = env
@@ -377,10 +457,12 @@ func play(ai: bool) -> void:
 		_progress(_group(Control.PRESET_CENTER_TOP, false, 2), journey_width, true)
 		_begin_level_enter()
 		var tools := _group(Control.PRESET_TOP_RIGHT)
+		if debug_run:
+			screen.label(tools, "DEBUG", 15, Fantasy.GOLD)
 		toggle = screen.button(tools, "", pause, "Pause")
 		notice = screen.label(_group(Control.PRESET_CENTER_BOTTOM), "", 15)
 		_touch()
-		_reset_episode(true)
+		_reset_episode(true, checkpoint)
 
 
 func _progress(row: Control, width: float, vertical := false) -> void:
@@ -619,7 +701,7 @@ func restart() -> void:
 		play(false)
 
 
-func _reset_episode(start: bool) -> void:
+func _reset_episode(start: bool, checkpoint := -1) -> void:
 	_dismiss()
 	_cancel_intro()
 	if forest:
@@ -633,10 +715,19 @@ func _reset_episode(start: bool) -> void:
 	_reset_pads()
 	env.reset()
 	var chapter_start := start and DisplayServer.get_name() != "headless"
-	var want_intro := chapter_start and not screen.reduced
+	var want_intro := chapter_start and not screen.reduced and not debug_run
 	trials_enabled = chapter_start and not watching
 	visits_finished = 0
-	encounter_pending = trials_enabled
+	encounter_pending = trials_enabled and not debug_run
+	if debug_run:
+		if checkpoint < DebugStart.COURAGE:
+			forest.checkpoints.prepare_checkpoint(env, checkpoint)
+			visits_finished = checkpoint + 2
+		else:
+			var section := checkpoint - DebugStart.COURAGE
+			forest.checkpoints.prepare_section(env, section)
+			visits_finished = [1, 2, 3, 5, 4, 5, 5, 5][section]
+		_input_hold = not _inputs_released()
 	if not watching:
 		notice.text = "Journey begins" if controls.regions or DisplayServer.is_touchscreen_available() else "Move with A/D or arrows. Jump with Space, W or Up."
 		notice_deferred = (want_intro or encounter_pending) and forest != null
@@ -660,7 +751,9 @@ func _reset_episode(start: bool) -> void:
 	forest.render(env)
 	_refresh()
 	_audio()
-	if want_intro and forest:
+	if debug_run and trials_enabled:
+		_start_debug_visit(checkpoint)
+	elif want_intro and forest:
 		_begin_intro()
 	elif encounter_pending:
 		intro_done = false
@@ -670,15 +763,25 @@ func _reset_episode(start: bool) -> void:
 		_after_walk()
 
 
+func _start_debug_visit(checkpoint: int) -> void:
+	if checkpoint >= DebugStart.RELIC:
+		forest.guardian.state = forest.guardian.State.COMPLETED
+		forest.guardian.actor.play(&"idle")
+		forest.guardian.actor.modulate = Color.WHITE
+	_dispatch_story()
+	if checkpoint == DebugStart.RESULT:
+		forest.discovery.skip()
+
+
 func pause() -> void:
-	if not intro_done or env.is_terminal():
+	if encounter or chapter_done or not intro_done or env.is_terminal():
 		return
 	if running:
 		_pause_menu()
 	else:
 		if forest and forest.has_method("set_camera_frozen"):
 			forest.call("set_camera_frozen", false)
-		_dismiss()
+		_dismiss(false)
 		controls.clear()
 		started = true
 		running = true
@@ -705,8 +808,12 @@ func _pause_menu() -> void:
 	if watching:
 		screen.light(screen.button(body, "Policies", _policies, "Policies"), true)
 	screen.light(screen.button(body, "Settings", _settings, "Settings"), true)
-	screen.light(screen.button(body, "Menu", _leave_game, "Menu"), true)
-	if started and not DisplayServer.is_touchscreen_available() and not OS.has_feature("mobile"):
+	if OS.is_debug_build() and not watching:
+		screen.light(screen.button(body, "Debug Tools", _debug_menu, "Bug"), true)
+	screen.light(screen.button(body, "Main Menu", _leave_game, "Menu"), true)
+	if started and not Input.get_connected_joypads().is_empty():
+		screen.label(body, "D-pad to navigate", 13, Fantasy.MUTED)
+	elif started and not DisplayServer.is_touchscreen_available() and not OS.has_feature("mobile"):
 		screen.label(body, "ESC to resume", 13, Fantasy.MUTED)
 
 
@@ -807,7 +914,8 @@ func _refresh() -> void:
 	var hint := "Pause" if running else ("Resume" if started else "Start")
 	if toggle.get_meta("hint_key") != hint:
 		screen.icon(toggle, "Pause" if running else "Start", hint)
-	var progress := clampf((env.x - Sim.SPAWN) / (env.goal - Sim.SPAWN), 0, 1)
+	var destination: float = Sim.CLEARING if trials_enabled else env.goal
+	var progress := clampf((env.x - Sim.SPAWN) / (destination - Sim.SPAWN), 0, 1)
 	percent.text = "%d%%" % (progress * 100)
 	var journey_secs := 0.0
 	if running and env.steps:
@@ -848,6 +956,7 @@ func _refresh() -> void:
 
 
 func _respawn() -> void:
+	deaths += 1
 	env.respawn(forest.checkpoints.spawn)
 	controls.clear()
 	_reset_pads()
@@ -874,6 +983,8 @@ func _fall_death_pending() -> bool:
 
 
 func _physics_process(_delta: float) -> void:
+	if running and not watching and not suspended and not chapter_done:
+		journey_ticks += 1
 	# The cinematic intro is presentation only: no simulation steps run during it.
 	if not running or suspended or not intro_done or encounter:
 		# After a terminal episode the simulation stops, but the
@@ -890,6 +1001,9 @@ func _physics_process(_delta: float) -> void:
 				_refresh()
 			elif env.steps - last_refresh >= 12 or last_refresh == 0:
 				_refresh()
+		return
+	# Hold at the visit boundary until the actual banner exits, including reduced motion.
+	if _dispatch_story():
 		return
 	if _input_hold and _hold_index < 0 and _inputs_released():
 		_input_hold = false
@@ -912,12 +1026,7 @@ func _physics_process(_delta: float) -> void:
 			_audio()
 			break
 	forest.render(env)
-	if running and not watching and env.grounded and forest.guardian:
-		if trials_enabled and visits_finished < Tay.VISITS.size():
-			if _visit_due():
-				_begin_tay()
-		elif forest.guardian.ready_for(env.x):
-			_begin_guardian()
+	_dispatch_story()
 	if not running or env.steps - last_refresh >= 12 or last_refresh == 0:
 		_refresh()
 
@@ -928,6 +1037,13 @@ func _input(event: InputEvent) -> void:
 	if story:
 		story.handle(event)
 		get_viewport().set_input_as_handled()
+		return
+	if encounter is Discovery and encounter.awaiting_continue:
+		# Let the modal receive pointer events and focus navigation.
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_ESCAPE]:
+				_continue_relic()
+				get_viewport().set_input_as_handled()
 		return
 	# Ignore drags from fingers still down when the cinematic ends.
 	if event is InputEventScreenTouch:
@@ -1024,9 +1140,14 @@ func _back() -> void:
 			first.grab_focus()
 		return
 	match dialog_name:
+		"Debug Tools":
+			if forest:
+				_pause_menu()
+			else:
+				_dismiss()
 		"Leave this episode?":
 			_pause_menu()
-		"Result":
+		"Result", "ChapterResult":
 			return
 		"Settings":
 			if forest:
@@ -1057,8 +1178,13 @@ func _back() -> void:
 
 
 func _notification(what: int) -> void:
+	if suspended and what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and encounter:
-		encounter.skip()
+		if encounter is Discovery and encounter.awaiting_continue:
+			_continue_relic()
+		else:
+			encounter.skip()
 		return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and story:
 		story.finish()
@@ -1075,7 +1201,7 @@ func _notification(what: int) -> void:
 		_hold_key = -1
 		controls.clear()
 		_reset_pads()
-		if running:
+		if running and not encounter:
 			pause()
 		if is_node_ready():
 			_audio()
@@ -1229,11 +1355,11 @@ func _begin_intro() -> void:
 		forest.call("set_intro_active", true)
 	var node := ChapterIntro.new()
 	var numeral := "၁" if TranslationServer.get_locale().begins_with("my") else "I"
-	node.setup(screen, numeral, tr("CHAPTER I"), tr("Himavanta Forest"), tr("The Awakening"), tr("Press any key or tap to skip"))
+	node.setup(screen, numeral, tr("CHAPTER I"), tr("Himavanta Forest"), tr("The Awakening"), tr("Skip Story"))
 	node.reduced_motion = screen.reduced
 	intro = node
 	node.entrance.connect(forest.walk_in)
-	node.finished.connect(_after_walk)
+	node.finished.connect(_after_walk, CONNECT_ONE_SHOT)
 	screen.pin(screen, node, Control.PRESET_FULL_RECT)
 	hud.visible = false
 	node.play()
@@ -1245,6 +1371,10 @@ func _begin_intro() -> void:
 	chime_tween.tween_callback(_play_chime)
 
 func _after_walk() -> void:
+	if chime_tween and chime_tween.is_valid():
+		chime_tween.kill()
+	if is_instance_valid(intro):
+		intro.hide()
 	if not encounter_pending or watching:
 		_finish_intro()
 		return
@@ -1255,9 +1385,31 @@ func _after_walk() -> void:
 
 func _show_trial(stage: int, completed: bool) -> void:
 	if is_instance_valid(banner_active):
+		banner_active.hide()
 		banner_active.queue_free()
+		banner_active = null
 	banner_active = TrialBanner.new()
 	banner_active.present(screen, stage, completed)
+
+# A true result reserves input and simulation until the presentation exits.
+func _dispatch_story() -> bool:
+	if not running or watching or not forest.guardian or not env.grounded:
+		return false
+	if encounter or story or modal or not intro_done or suspended:
+		return true
+	if trials_enabled and visits_finished < Tay.VISITS.size():
+		if not _visit_due():
+			return false
+		if not is_instance_valid(banner_active):
+			_begin_tay()
+	elif forest.guardian.ready_for(env.x):
+		_begin_guardian()
+	elif trials_enabled and forest.discovery and env.x >= Sim.CLEARING and forest.guardian.state == forest.guardian.State.COMPLETED:
+		_begin_discovery(forest.discovery)
+	else:
+		return false
+	return true
+
 
 func _visit_due() -> bool:
 	var trigger: float = Tay.VISITS[visits_finished].trigger
@@ -1277,12 +1429,13 @@ func _begin_tay() -> void:
 	encounter = Tay.new()
 	forest.add_child(encounter)
 	encounter.finished.connect(_conversation_finished, CONNECT_ONE_SHOT)
-	var remaining := banner_active.remaining() if is_instance_valid(banner_active) else 0.0
-	encounter.start(forest, screen, settings.get_value("game", "effects", 1.0), visits_finished, remaining)
+	encounter.start(forest, screen, settings.get_value("game", "effects", 1.0), visits_finished)
 
 func _begin_guardian() -> void:
 	if is_instance_valid(banner_active):
+		banner_active.hide()
 		banner_active.queue_free()
+		banner_active = null
 	controls.clear()
 	_reset_pads()
 	hud.hide()
@@ -1290,7 +1443,74 @@ func _begin_guardian() -> void:
 	encounter.finished.connect(_conversation_finished, CONNECT_ONE_SHOT)
 	encounter.start(forest, screen, settings.get_value("game", "effects", 1.0))
 
+func _begin_discovery(altar: Discovery) -> void:
+	_input_hold = false
+	_hold_index = -1
+	_hold_key = -1
+	controls.clear()
+	_reset_pads()
+	hud.hide()
+	encounter = altar
+	altar.acquired.connect(_save_relic, CONNECT_ONE_SHOT)
+	altar.revealed.connect(_restore_music.bind(true), CONNECT_ONE_SHOT)
+	altar.reward_requested.connect(_show_relic, CONNECT_ONE_SHOT)
+	altar.finished.connect(_finish_discovery, CONNECT_ONE_SHOT)
+	_dip_music()
+	altar.start(forest, screen, settings.get_value("game", "effects", 1.0))
+
+func _save_relic(id: String) -> void:
+	var key := "relic_" + id
+	if not debug_run and not watching and trials_enabled and not settings.get_value("game", key, false):
+		_save(key, true)
+
+func _show_relic() -> void:
+	var body := _dialog("Relic", 456, Color("082820fa"))
+	RelicUI.acquisition(screen, body, encounter)
+	var button := screen.button(footer, "Continue", _continue_relic)
+	button.custom_minimum_size = Vector2(176, 46)
+	button.add_theme_stylebox_override("normal", screen.box(Fantasy.FOREST, Fantasy.EDGE, 8, 5))
+	screen.appear(button, 0.24)
+	button.grab_focus()
+
+func _continue_relic() -> void:
+	if not suspended and encounter is Discovery and encounter.awaiting_continue:
+		_dismiss(false)
+		hud.hide()
+		encounter.wisdom()
+
+func _finish_discovery() -> void:
+	if chapter_done or not encounter is Discovery:
+		return
+	var altar: Discovery = encounter
+	encounter = null
+	running = false
+	chapter_done = true
+	if _music_dipped:
+		_restore_music(false)
+	_audio()
+	if not debug_run and not watching and trials_enabled and not settings.get_value("game", "chapter_1_complete", false):
+		_save("chapter_1_complete", true)
+	# Future ending cinematic can defer _chapter_result until its completion.
+	relic_discovery_finished.emit(altar.relic_id)
+	if is_instance_valid(forest) and forest.discovery == altar:
+		_chapter_result(altar)
+
+func _chapter_result(altar: Discovery) -> void:
+	var body := _dialog("ChapterResult", 456, Color("082820fa"))
+	RelicUI.completion(screen, body, altar, floori(journey_ticks * Sim.DT), deaths,
+		forest.checkpoints.reached, forest.checkpoints.shrines.size(), debug_run)
+	screen.button(footer, "Replay Chapter", restart).grab_focus()
+	screen.button(footer, "Main Menu", menu)
+	for action: Button in footer.get_children():
+		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		action.custom_minimum_size.y = 46
+		action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	screen.appear(footer, 0.24)
+	_play_chime()
+
 func _conversation_finished() -> void:
+	if not encounter:
+		return
 	if encounter is Tay:
 		forest.set_camera_frozen(false)
 		if visits_finished in [1, 2, 3]:
@@ -1344,7 +1564,9 @@ func _skip_intro() -> void:
 
 func _cancel_intro() -> void:
 	if is_instance_valid(banner_active):
+		banner_active.hide()
 		banner_active.queue_free()
+		banner_active = null
 	if encounter:
 		encounter.cancel()
 		encounter = null
@@ -1453,6 +1675,9 @@ func _dismiss(animate := true) -> void:
 
 func _dialog(key: String, width: float, fill := Fantasy.DARK) -> BoxContainer:
 	_dismiss(false)
+	if is_instance_valid(banner_active):
+		banner_active.hide()
+		banner_active.process_mode = PROCESS_MODE_DISABLED
 	dialog_name = key
 	controls.clear()
 	_reset_pads()
@@ -1461,7 +1686,7 @@ func _dialog(key: String, width: float, fill := Fantasy.DARK) -> BoxContainer:
 	hud.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	hud.hide()
 	modal = ColorRect.new()
-	modal.color = Color("030e0b99")
+	modal.color = Color("030e0b78") if key in ["Relic", "ChapterResult"] else Color("030e0b99")
 	screen.pin(screen, modal, Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
 	modal.add_child(center)
@@ -1471,10 +1696,12 @@ func _dialog(key: String, width: float, fill := Fantasy.DARK) -> BoxContainer:
 	center.add_child(frame)
 	frame.draw.connect(screen.ornament.bind(frame))
 	var column := screen.stack(frame, false, 4)
-	if key != "Result":
+	if key not in ["Result", "Relic", "ChapterResult"]:
 		var header := screen.stack(column, true, 4)
+		if key == "Debug Tools":
+			screen.bug(header)
 		var heading := screen.label(header, "Select AI Agent" if key == "Policies" else key, 19, Fantasy.GOLD, true)
-		if key in ["Settings", "Policies", "Paste JSON"]:
+		if key in ["Settings", "Policies", "Paste JSON", "Debug Tools"]:
 			heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			screen.light(screen.button(header, "", _back, "Close")).grab_focus()
 	var scroll := _scroll(column)
@@ -1483,18 +1710,28 @@ func _dialog(key: String, width: float, fill := Fantasy.DARK) -> BoxContainer:
 	footer = screen.stack(column, true, 8)
 	var actions := footer
 	var fraction := 0.85 if key == "Policies" else 0.80
+	if key in ["Relic", "ChapterResult", "Debug Tools"]:
+		fraction = 0.92
 	if key == "Paused" or (key == "Result" and not watching):
-		fraction = 0.68 if watching else 0.65
+		fraction = 0.68 if watching else (0.94 if key == "Paused" else 0.65)
+	var fit_safe := key in ["Relic", "ChapterResult", "Debug Tools", "Paused"]
+	var safe := screen.safe
 	var fit := func() -> void:
-		frame.custom_minimum_size.x = minf(width, center.size.x)
+		# A CenterContainer cannot shrink below its previous panel minimum.
+		var available := safe.size if fit_safe else center.size
+		frame.custom_minimum_size.x = minf(width, available.x)
 		var chrome := 24.0 + actions.get_combined_minimum_size().y + 8
-		if key != "Result":
+		if key not in ["Result", "Relic", "ChapterResult"]:
 			chrome += column.get_child(0).get_combined_minimum_size().y
-		scroll.custom_minimum_size.y = minf(body.get_combined_minimum_size().y, maxf(0, center.size.y * fraction - chrome))
+		scroll.custom_minimum_size.y = minf(body.get_combined_minimum_size().y, maxf(0, available.y * fraction - chrome))
 		center.pivot_offset = center.size / 2
 	for part: Control in [body, actions, column.get_child(0)]:
 		part.minimum_size_changed.connect(fit)
 	center.resized.connect(fit)
+	if fit_safe:
+		center.minimum_size_changed.connect(_resize_modal)
+		safe.resized.connect(fit)
+		center.tree_exiting.connect(safe.resized.disconnect.bind(fit))
 	fit.call()
 	screen.appear(modal)
 	if not screen.reduced:
@@ -1735,6 +1972,8 @@ func _scores(count: int, total: float) -> Array:
 
 
 func _result() -> void:
+	if not watching and env.reason == "Goal":
+		return
 	var won := env.reason == "Goal"
 	var body := _dialog("Result", 414 if watching else 328, Fantasy.DARK if won else Color("211a14fa"))
 	if won:

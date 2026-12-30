@@ -1,9 +1,10 @@
 class_name TerrainRenderer
 extends Node2D
 ## Builds playable terrain from the selected layout (presentation only).
-## Complete-platform architecture: exactly one primary Sprite2D per ground
+## Complete-platform architecture: one primary Sprite2D per ground
 ## segment, using the fully-composed artwork in assets/terrain/platform-0*.png
 ## (grass, soil, rock, roots, moss and cliff silhouette already painted in).
+## Story segment 17 continues with overlapping whole sprites at similar density.
 ## No modular assembly underneath: no repeated surface tiles, no separate
 ## rocky foundations, cliff edges, vegetation, roots, vines or mist layers.
 ##
@@ -80,7 +81,9 @@ static func build(parent_platforms: Node, _parent_decor: Node, layout: Sim = Sim
 		var surface_left: float = meta["surface_left_px"]
 		var surface_right: float = meta["surface_right_px"]
 		var surface_y: float = meta["surface_y_px"]
-		var uniform_scale := (x1 - x0) / (surface_right - surface_left)
+		# Keep the long continuous clearing at the original art density.
+		var path := layout.level == Sim.STORY and i == 16
+		var uniform_scale := (720.0 if path else x1 - x0) / (surface_right - surface_left)
 		var holder := Node2D.new()
 		holder.name = "Platform%02d" % (i + 1)
 		holder.position = Vector2(x0 - surface_left * uniform_scale, surface_level - surface_y * uniform_scale)
@@ -92,6 +95,21 @@ static func build(parent_platforms: Node, _parent_decor: Node, layout: Sim = Sim
 		sprite.scale = Vector2.ONE * uniform_scale
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		holder.add_child(sprite)
+		if path:
+			var cursor := x0 + 720
+			for variant: int in [0, 1, 2, 3, 0]:
+				var piece: Dictionary = PLATFORMS[variant]
+				var span := (x1 - x0 - 720) / 5.0
+				var ratio: float = (span + 46) / (piece.surface_right_px - piece.surface_left_px)
+				var next := Sprite2D.new()
+				next.texture = piece.texture
+				next.centered = false
+				next.scale = Vector2.ONE * ratio
+				next.position = Vector2(cursor - 46 - piece.surface_left_px * ratio,
+					surface_level - piece.surface_y_px * ratio) - holder.position
+				next.texture_filter = sprite.texture_filter
+				holder.add_child(next)
+				cursor += span
 		parent_platforms.add_child(holder)
 		t._anchors.append({
 			"index": i, "x0": x0, "x1": x1, "y": surface_level,

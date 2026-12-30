@@ -32,6 +32,11 @@ Paths here are relative to the game directory, `zawgyi-rl-platformer/`.
   presentation only. Never append story sensors to classic observations.
   Verify the route, retries and classic policies with
   `tests/game.gd` after changing placements or timings.
+- Route grounded human encounters through `main.gd`’s `_dispatch_story()`.
+  Keep banners, skip handling, journey timing and debug jumps outside the
+  simulator. Keep debug actions gated by `OS.is_debug_build()` and exclude
+  debug and AI sessions from campaign writes. When changing the final path,
+  check speed-derived triggers, terrain joins, HUD endpoint and story goal.
 - Keep the Compatibility renderer, landscape controls, focus reset, keyboard
   and multitouch. Check desktop and compact layouts. Route text through
   TranslationServer with English and Burmese support. Keep font licenses.

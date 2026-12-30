@@ -44,3 +44,14 @@ static func lines(stage: int) -> Array[Dictionary]:
 			hero.merged({"text": "Thank you, Tay Yi. I could not have found this path without your guidance."}),
 		]
 	return []
+
+static func wisdom() -> Array[Dictionary]:
+	var tay := {"id": &"tay", "name": "Tay Yi", "portrait": TAY}
+	var hero := hero_entry()
+	return [
+		tay.merged({"text": "The Heart of the Forest has chosen you, young alchemist."}),
+		hero.merged({"text": "I can feel its warmth. What is this power?"}),
+		tay.merged({"text": "It is not power, but the wisdom you have earned through your journey."}),
+		tay.merged({"text": "Two sacred relics remain. Your next destination lies beyond the forest, where the Sacred River flows."}),
+		hero.merged({"text": "Then my journey has only just begun."}),
+	]

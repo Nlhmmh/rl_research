@@ -12,6 +12,12 @@ const GOAL := 1470.0
 const GROUND := [[0, 280], [345, 650], [715, 1050], [1125, 1550]]
 const CLASSIC := "forest_classic"
 const STORY := "forest_story"
+const SPEED := 180.0
+const FINAL_CHECKPOINT := 8008
+const FAREWELL := FINAL_CHECKPOINT + int(5 * SPEED)
+const GUARDIAN_ENTRY := FAREWELL + int(6 * SPEED)
+const CLEARING := GUARDIAN_ENTRY + int(5 * SPEED)
+const STORY_GOAL := CLEARING + 240
 # Inclusive left/right bounds and feet Y. Trial starts share the preceding rest.
 const STORY_GROUND := [
 	[0, 560, 420],
@@ -30,13 +36,11 @@ const STORY_GROUND := [
 	[6585, 6937, 374],
 	[7052, 7320, 398],
 	[7425, 7730, 370],
-	[7848, 8568, 405],
+	[7848, STORY_GOAL + 440, 405],
 ]
-const STORY_GOAL := 8410.0
 const DT := 1.0 / 60
 const GAP_SCALE := 300.0
 const VERTICAL_SCALE := 450.0
-const SPEED := 180.0
 const LIMIT := 1200
 const ACTIONS := ["Idle", "Left", "Right", "Jump", "Jump left", "Jump right"]
 const CONTRACT := {

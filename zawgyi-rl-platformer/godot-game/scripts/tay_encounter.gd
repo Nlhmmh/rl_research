@@ -14,7 +14,7 @@ const VISITS := [
 	{"trigger": 1357, "perch": 88, "from": 1, "rise": 164, "left": true, "exit": 1},
 	{"trigger": 25, "perch": 91, "from": 1, "rise": 152, "left": true, "exit": 1},
 	{"trigger": 10, "perch": 88, "from": -1, "rise": 204, "left": true, "exit": 1},
-	{"trigger": 0, "perch": 106, "from": 1, "rise": 174, "left": true, "exit": 1},
+	{"trigger": Sim.FAREWELL - Sim.FINAL_CHECKPOINT - 20, "perch": 106, "from": 1, "rise": 174, "left": true, "exit": 1},
 ]
 
 var stage: int
@@ -28,7 +28,7 @@ var original_offset: Vector2
 var reduced: bool
 var sequence: Tween
 
-func start(forest: Node, ui: Fantasy, gain: float, index: int, banner_time: float) -> void:
+func start(forest: Node, ui: Fantasy, gain: float, index: int) -> void:
 	stage = index
 	var visit: Dictionary = VISITS[stage]
 	camera = forest.get_node("Camera")
@@ -49,6 +49,7 @@ func start(forest: Node, ui: Fantasy, gain: float, index: int, banner_time: floa
 	dialogue.dialogue_completed.connect(_leave.bind(false))
 	dialogue.dialogue_skipped.connect(_leave.bind(true))
 	sequence = create_tween()
+	dialogue.closing.connect(sequence.kill)
 	if not reduced:
 		var half_view := camera.get_viewport_rect().size / camera.zoom * 0.5
 		var side := Vector2(visit.from, 1)
@@ -79,8 +80,6 @@ func start(forest: Node, ui: Fantasy, gain: float, index: int, banner_time: floa
 		bird.pose(&"idle")
 		bird.modulate.a = 0
 		sequence.tween_property(bird, "modulate:a", 1.0, 0.25)
-		if banner_time > 0.25:
-			sequence.tween_interval(banner_time - 0.25)
 	sequence.tween_callback(_open_dialogue)
 
 func _face(left: bool) -> void:
@@ -128,5 +127,5 @@ func cancel() -> void:
 	camera.offset = original_offset
 	hero.rotation = 0
 	bird.queue_free()
-	dialogue.queue_free()
+	dialogue.dispose()
 	queue_free()

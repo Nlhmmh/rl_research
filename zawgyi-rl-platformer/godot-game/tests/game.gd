@@ -33,6 +33,11 @@ func run() -> void:
 	check_trials(game)
 	check_guardian(game, false)
 	check_guardian(game, true)
+	if OS.is_debug_build():
+		check_debug_checkpoints(game)
+		await check_debug_events(game)
+	await check_discovery(game, false)
+	await check_discovery(game, true)
 	game.restart()
 	assert(game.forest.checkpoints.reached == 0)
 	for action in [1, 0, 3]:
@@ -260,14 +265,19 @@ func check_trials(game: Node) -> void:
 			game._physics_process(0)
 			assert(game.encounter == null and game.forest.checkpoints.reached == stage - 1)
 			assert(game.banner_active.get_child(0).text == game.tr(game.TrialBanner.TRIALS[stage - 2][2]))
-			game.env.x = shrine.position.x + [0, 0, 26, 12, 24][stage]
+			game.env.x = shrine.position.x + game.Tay.VISITS[stage].trigger
+			game._physics_process(0)
+			assert(not game.encounter)
+			game.banner_active.free()
 			game._physics_process(0)
 		var visit: Node = game.encounter
 		assert(is_instance_of(visit, game.Tay) and visit.stage == stage)
 		var tick: int = game.env.steps
 		game._physics_process(0)
 		assert(game.env.steps == tick)
+		assert(visit.dialogue.skip.text == game.tr("Skip Story"))
 		visit.sequence.custom_step(4)
+		assert(visit.dialogue.skip.text == game.tr("Skip Dialogue"))
 		assert(visit.bird.animation == &"talk" and visit.dialogue.lines.size() == [6, 2, 2, 3, 3][stage])
 		for entry: Dictionary in visit.dialogue.lines:
 			assert(game.tr(entry.text) != entry.text)
@@ -285,6 +295,9 @@ func check_trials(game: Node) -> void:
 			game._physics_process(0)
 			assert(game.visits_finished == stage + 1 and not game.encounter)
 	game._physics_process(0)
+	assert(not game.encounter)
+	game.env.x = game.Sim.GUARDIAN_ENTRY
+	game._physics_process(0)
 	assert(game.encounter == game.forest.guardian)
 
 
@@ -293,7 +306,7 @@ func check_guardian(game: Node, skip: bool) -> void:
 	assert(game.forest.guardian == null)
 	game.forest.build_guardian()
 	var guardian: Node = game.forest.guardian
-	game.env.x = 8052
+	game.env.x = game.Sim.GUARDIAN_ENTRY
 	game.env.y = 405
 	game._physics_process(0)
 	assert(game.encounter == guardian and not game.hud.visible)
@@ -317,7 +330,7 @@ func check_guardian(game: Node, skip: bool) -> void:
 				assert(guardian.actor.animation == &"idle")
 	guardian.dialogue.transition.custom_step(1)
 	guardian.sequence.custom_step(1)
-	assert(game.encounter == null and game.hud.visible and not guardian.ready_for(8052))
+	assert(game.encounter == null and game.hud.visible and not guardian.ready_for(game.Sim.GUARDIAN_ENTRY))
 	assert(guardian.actor.animation == &"idle" and not game.forest.camera._frozen)
 	game._physics_process(0)
 	assert(game.env.steps == steps + 1)
@@ -491,3 +504,196 @@ func check_story(game: Node) -> void:
 		assert(game.running and not env.is_terminal() and env.grounded)
 		assert(Vector2(env.x, env.y) == spawn and env.vx == 0 and env.vy == 0)
 		assert(game.intro_done and not game.forest.checkpoints.advance(env))
+
+func check_discovery(game: Node, skip: bool) -> void:
+	game.restart()
+	assert(game.forest.discovery == null)
+	game.forest.build_guardian()
+	var guardian: Node = game.forest.guardian
+	assert(not game.forest.hero.sprite_frames.has_animation(&"win"))
+	var altar := preload("res://scripts/relic_discovery.gd").new()
+	game.forest.discovery = altar
+	altar.position = Vector2(game.env.goal + 40, 405)
+	game.forest.add_child(altar)
+	game.trials_enabled = true
+	game.visits_finished = game.Tay.VISITS.size()
+	game.forest.checkpoints.reached = 3
+	game.forest.checkpoints.spawn = game.forest.checkpoints.shrines[2].position
+	game.env.x = game.Sim.GUARDIAN_ENTRY
+	game.env.y = 405
+	game._physics_process(0)
+	assert(game.encounter == guardian)
+	guardian.skip()
+	guardian.dialogue.transition.custom_step(1)
+	guardian.sequence.custom_step(1)
+	assert(not game.encounter and game.hud.visible and not game.forest.camera._frozen)
+	game.env.x = game.Sim.CLEARING
+	game._physics_process(0)
+	assert(game.encounter == altar and not altar.heart.visible)
+	var steps: int = game.env.steps
+	if not skip:
+		altar.sequence.custom_step(2.5)
+		assert(altar.light > 0 and altar.light < 1)
+		assert(game.forest.hero_fx.position == game.forest.hero.position)
+		assert(game.forest.hero.position.x + 27 < altar.position.x - 54)
+		for i in [1, 2]:
+			altar.sequence.custom_step(1)
+			assert(altar.light > i and altar.light < i + 1)
+		altar.sequence.custom_step(2)
+		assert(altar.heart.visible and altar.heart.sprite_frames.get_frame_count(&"default") == 8)
+		altar.sequence.custom_step(4)
+		await process_frame
+		await process_frame
+		assert(game.dialog_name == "Relic" and altar.held.visible)
+		assert(altar.held.texture == altar.base and altar.held.position == altar.target)
+		assert(game.forest.hero.position == altar.position + altar.standing)
+		var frame: Control = game.modal.get_child(0).get_child(0)
+		check_dialog(game, 0.92)
+		assert(frame.size.x == 456 and frame.size.y <= 478)
+		var safe: Control = game.screen.safe
+		var original := safe.size
+		safe.size = Vector2(568, 320)
+		await process_frame
+		await process_frame
+		check_dialog(game, 0.92)
+		assert(frame.size.x == 456 and game.footer.get_child(0).size.y >= 40)
+		safe.size = original
+		var key := InputEventKey.new()
+		key.keycode = KEY_ENTER
+		key.pressed = true
+		game._input(key)
+		assert(not game.modal and not game.hud.visible)
+		for entry: Dictionary in altar.dialogue.lines:
+			assert(game.tr(entry.text) != entry.text)
+		assert(altar.dialogue.lines.size() == 5 and altar.bird.animation == &"talk")
+	game._physics_process(0)
+	assert(game.env.steps == steps)
+	if skip:
+		altar.skip()
+		altar.skip()
+	else:
+		altar.dialogue.close(false)
+	altar.dialogue.transition.custom_step(1)
+	assert(altar.completed and altar.registered and not game.encounter)
+	assert(game.chapter_done and not game.running and not game.hud.visible)
+	assert(game.dialog_name == "ChapterResult" and game.forest.hero.animation == &"idle")
+	var result: Control = game.modal
+	game._physics_process(0)
+	game._refresh()
+	assert(game.modal == result and game.env.steps == steps)
+	var saved := ConfigFile.new()
+	assert(saved.load(game.settings_path) == OK and saved.get_value("game", "relic_forest_heart"))
+	assert(saved.get_value("game", "chapter_1_complete"))
+	await process_frame
+	await process_frame
+	check_dialog(game, 0.92)
+	game.footer.get_child(1 if skip else 0).pressed.emit()
+	assert(not game.modal and not game.encounter)
+	if skip:
+		assert(not game.forest)
+	else:
+		assert(game.running and not game.chapter_done and game.deaths == 0)
+
+func check_debug_events(game: Node) -> void:
+	for index in 8:
+		game._debug_menu()
+		if index == 0:
+			await process_frame
+			await process_frame
+			check_dialog(game, 0.92)
+		var buttons: Array[Node] = game.modal.find_children("*", "Button", true, false)
+		buttons[index + 1].pressed.emit()
+		assert(game.debug_run and game.env.steps == 0 and game.env.grounded)
+		assert(game.forest.checkpoints.reached == mini(index, 3))
+		# Explicit opt-in because the headless scene never mounts story actors.
+		game.forest.build_sanctuary()
+		game.trials_enabled = true
+		game._start_debug_visit(index + game.DebugStart.COURAGE)
+		if index == 3:
+			assert(not game.encounter and game.env.x < game.Sim.GUARDIAN_ENTRY)
+			game.pause()
+			game._physics_process(0)
+			assert(game.journey_ticks == 0)
+			game.pause()
+		elif index < 5:
+			assert(game.encounter.stage == [1, 2, 3, -1, 4][index])
+		elif index == 5:
+			assert(game.encounter == game.forest.guardian)
+		else:
+			assert(game.encounter == game.forest.discovery)
+			game._physics_process(0)
+			assert(game.env.steps == 0 and game.journey_ticks == 1)
+			if index == 7:
+				game.encounter.dialogue.transition.custom_step(1)
+				assert(game.chapter_done and game.dialog_name == "ChapterResult")
+				assert(not game.settings.has_section_key("game", "chapter_1_complete"))
+				assert(not game.settings.has_section_key("game", "relic_forest_heart"))
+		game.menu()
+		await process_frame
+
+func check_debug_checkpoints(game: Node) -> void:
+	game.menu()
+	for i in 3:
+		if i > 0:
+			game.pause()
+		var host: Control = game.modal if i > 0 else game.hud
+		for button: Button in host.find_children("*", "Button", true, false):
+			if button.text == "Debug Tools" or button.accessibility_name == game.tr("Debug Tools"):
+				button.pressed.emit()
+				break
+		assert(game.dialog_name == "Debug Tools")
+		var choices: Array[Node] = game.modal.find_children("*", "Button", true, false)
+		choices[9 + i].pressed.emit()
+		var checkpoints: Node = game.forest.checkpoints
+		var shrine: Node2D = checkpoints.shrines[i]
+		assert(game.debug_run and game.running and game.intro_done and not game.encounter)
+		assert(game.env.steps == 0 and game.deaths == 0 and game.env.total == 0)
+		assert(game.env.grounded and game.env.vx == 0 and game.env.vy == 0)
+		assert(game.forest.hero.position == shrine.position - Vector2(60, 0))
+		assert(checkpoints.reached == i and not shrine.active and game.visits_finished == i + 2)
+		if i > 0:
+			assert(checkpoints.spawn == checkpoints.shrines[i - 1].position)
+			assert(checkpoints.shrines[i - 1].active)
+		# Headless runs omit story actors. Opt in only for this fixture.
+		game.forest.build_guardian()
+		game.trials_enabled = true
+		Input.action_press("move_right")
+		for tick in 30:
+			game._physics_process(0)
+			if game.encounter:
+				break
+		Input.action_release("move_right")
+		assert(shrine.active and checkpoints.spawn == shrine.position)
+		assert(not game.encounter)
+		game.banner_active.free()
+		if i == 2:
+			game.env.x = game.Sim.FAREWELL
+		game._physics_process(0)
+		assert(game.encounter.stage == i + 2 and game.env.total < 10)
+		var visit: Node = game.encounter
+		visit.skip()
+		visit.dialogue.transition.custom_step(1)
+		visit.sequence.custom_step(2)
+		game.env.reason = "Fall"
+		game._respawn()
+		assert(game.deaths == 1 and game.forest.hero.position == shrine.position)
+	var altar := preload("res://scripts/relic_discovery.gd").new()
+	game.forest.discovery = altar
+	altar.position = Vector2(game.env.goal + 40, 405)
+	game.forest.add_child(altar)
+	game.env.x = game.Sim.GUARDIAN_ENTRY
+	game._physics_process(0)
+	var guardian: Node = game.encounter
+	guardian.skip()
+	guardian.dialogue.transition.custom_step(1)
+	guardian.sequence.custom_step(1)
+	game.env.x = game.Sim.CLEARING
+	game._physics_process(0)
+	altar.skip()
+	altar.dialogue.transition.custom_step(1)
+	assert(game.chapter_done and game.dialog_name == "ChapterResult" and altar.registered)
+	assert(not game.settings.has_section_key("game", "relic_forest_heart"))
+	assert(not game.settings.has_section_key("game", "chapter_1_complete"))
+	game.menu()
+	assert(not game.debug_run)
+	print("Debug checkpoint checks passed")

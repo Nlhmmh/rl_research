@@ -14,7 +14,7 @@ Paths are relative to `zawgyi-rl-platformer/` unless prefixed with `/`
 Nathan's reinforcement-learning research project is an educational 2D
 platformer inspired by Burmese mythology. **Zawgyi (ဇော်ဂျီ)**, a mystical
 Burmese alchemist in traditional red clothing, crosses the gaps in
-**Himavanta Forest (ဟိမဝန္တာတော)** to reach the legendary **Philosopher's
+**Himavanta Forest (ဟိမဝန္တာတော)** to discover the Heart of the Forest on his quest for the **Philosopher's
 Stone (ဓာတ်လုံး)**. Two layouts share one deterministic simulator. Human Play uses the story
 layout. Watch AI, training and evaluation use the classic layout.
 The interface supports English and Burmese (မြန်မာ) Unicode throughout.
@@ -229,8 +229,8 @@ windows.
 
 `main.gd` creates a simulator before adding the forest scene. Both terrain
 and gameplay read that instance. `Sim.new()` defaults to `forest_classic`.
-`Sim.new(Sim.STORY)` selects the untimed `forest_story` layout, 8568 × 540
-with spawn (80, 420), goal (8410, 405) and 17 inclusive [left, right, feet Y]
+`Sim.new(Sim.STORY)` selects the untimed `forest_story` layout, 11568 × 540
+with spawn (80, 420), goal (11128, 405) and 17 inclusive [left, right, feet Y]
 platforms. Adjacent sections share a safe platform. The table lists world x coordinates.
 
 | Section | x range | Gaps | Shrine centre (x, y) |
@@ -239,13 +239,13 @@ platforms. Adjacent sections share a safe platform. The table lists world x coor
 | Trial of Courage | 1357–3319 | 4 | 3319, 410 |
 | Trial of Trust | 3319–5705 | 5 | 5705, 377 |
 | Trial of Determination | 5705–8028 | 5 | 8028, 405 |
-| Heart of the Forest | 8028–8568 | 0 | — |
+| Heart of the Forest | 8028–11568 | 0 | — |
 
 At 3 px per tick the point at Zawgyi's feet rises 87.75 px and returns
 to level ground after 53 ticks (159 px). Story gaps span 55–118 px.
 `tests/game.gd` runs all gap jumps with takeoffs 18–20 px before the lip and
-at least 18 px of landing margin. Continuous forward movement takes 2777
-steps (46.3 seconds). Stops and retries determine actual player time.
+at least 18 px of landing margin. Continuous forward movement takes 3683
+steps (61.4 seconds in the deterministic route check). Stops and retries determine actual player time.
 
 `scripts/story_forest.gd` owns a fresh set of three `scenes/checkpoint.tscn`
 instances per human run. Grounded progress past each shrine's left trigger
@@ -353,8 +353,8 @@ Dedicated threat idles, hiss and recovery animations are missing. Tune rim width
 Only enemy sprites share this material. The contact controller drives a
 separate short energy increase during its existing recoil sequence.
 
-Once Tay Yi’s farewell ends, grounded human play at x ≥ 8050 freezes simulation for
-`scenes/stone_guardian.tscn` at (8270, 405). The first awakening frame
+Once Tay Yi’s farewell ends, grounded human play at x ≥ 9988 freezes simulation for
+`scenes/stone_guardian.tscn` at (10208, 405). The first awakening frame
 is dormant. The eight-frame awakening uses the existing stone hum.
 Dedicated grinding, hiss and Spirit warning clips are unavailable.
 The Naga stays silent. Spirits share one voice playing the first 0.32 s
@@ -362,6 +362,55 @@ of the magic sparkle clip at reduced pitch.
 `scripts/stone_guardian.gd` controls framing, shake, debris and dialogue
 through the shared conversation controls. Completion and skipping leave
 the guardian idle until a full restart. Headless play omits the scene.
+
+**Sacred clearing.** The last checkpoint activates at x 8008. In
+`scripts/environment.gd`, the 180 px/s speed gives 5 s to Tay Yi (8908),
+6 s to the Guardian trigger (9988) and 5 s to discovery (10888).
+Walking resumes after each encounter. Grounded entry into the clearing
+after permission automatically starts discovery. The simulation freezes
+while Zawgyi and his staff effects walk to (11078, 405) beside the altar
+at (11168, 405). The idle pose holds an independent emerald Heart because
+the classic victory frames contain a red stone.
+
+Human HUD progress ends at the clearing trigger. The longer story layout
+changes normalized distances and cumulative rewards for story-only traces.
+The Python bridge uses Godot's classic simulation. Existing classic policies,
+observations, action mapping and 1200-step budget remain unchanged.
+Story remains untimed and outside the deployed policy contract.
+
+The story result does not require reaching the simulator goal at x=11128.
+That condition remains available for deterministic route checks. Classic
+play retains its original goal, victory animation and result dialog.
+`_finish_discovery()` emits `relic_discovery_finished(id)` before
+`_chapter_result()`, where a future ending cinematic can be inserted.
+
+- `scripts/sacred_altar.gd` sets artwork, local seal centres, colours,
+  socket and reveal height. The altar baseline is source y=751 at 0.12×, embedded 2 px. Local Marker2D nodes anchor the three seals,
+  socket, float, perch, ceremony and camera framing.
+  The 1493×640 sheet uses eight rounded cells, y=212–459, at 6 fps.
+  Each frame keeps the original vertical movement.
+- `scripts/relic_discovery.gd` configures ID, localized keys, progression
+  labels, standing position, framing, sounds and dialogue. Approach takes 2 s,
+  then Courage, Trust and Determination each take 1 s. Tune
+  `reveal_seconds` (3) and `flight_seconds` (2). Existing stone hum,
+  sparkle, pickup and music fades cover the cues. Dedicated seal tones,
+  convergence sound and a separate crescendo recording are unavailable.
+- `scripts/relic_acquisition.gd` builds both panels inside the shared
+  modal. The full viewport dims, the safe area limits the scrollable
+  content and the action footer stays visible. Continue opens the five
+  localized lines in `awakening.gd`. Skip Story during discovery goes
+  directly to completion. Reduced motion suppresses zoom, shake, floating,
+  motes and haptic pulses.
+- Arrival or skip sets `game/relic_forest_heart` once in
+  `user://settings.cfg`. Dialogue completion or skip sets
+  `game/chapter_1_complete`. The result counts chapter ticks at 60 Hz across retries, including the
+  chapter intro, dialogue and discovery. Opening story, pause, suspension
+  and the stopped fall presentation are excluded. Respawns and activated
+  shrines come from the run. Replay resets the run and preserves both flags. Chapter II
+  has no navigation action yet.
+  Watch AI and headless runs omit discovery. The integration check
+  explicitly mounts it with a temporary settings file.
+
 
 `Sim.observe_enemies_v1()` is a story-only diagnostic sensor. Each row in
 ROUTES order contains flying flag, relative x/y, facing sign, velocity x/y
@@ -702,15 +751,29 @@ layer-bound effects must be parented into the layer sheet — flock under
 fallback). Tests assert `FlockLayer/Flock0` and `WaterfallLayer/Waterfall0`
 exist.
 
+### Debug Tools
+
+Debug builds expose the tools from the menu and human pause dialog.
+Each destination creates a fresh story scene and initializes checkpoint
+credit, visits and safe feet before the camera snaps. Trial jumps include
+the introductory visit. Sanctuary starts 240 px before the Guardian trigger.
+Direct event tests reuse the dispatcher and discovery skip path.
+Debug results include preset trials and show only the current session’s
+time and deaths. Campaign flags are write-protected for these sessions.
+Main Menu, Restart and Replay Chapter leave the debug session.
+
 ### 11.4 Terrain (`scripts/terrain/`)
 
-**Active:** `terrain_renderer.gd` (124) builds exactly one primary
+**Active:** `terrain_renderer.gd` builds one primary
 `Sprite2D` per selected ground segment from complete platform sprites
 `assets/terrain/platforms/platform-01…04-*.png` (1050×960, 1088×913,
 1130×864, 1275×768 RGBA). Measured source anchors (px): P1 L18/R1033/Y209;
 P2 L19/R1069/Y147; P3 L10/R1120/Y120; P4 L7/R1267/Y171. Uniform scale =
 segment width / anchor span; holder at `(x0−L·s, surface(i)−Y·s)`, `z_index=2`,
 `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS`. No tiles/foundations/edges underlay.
+The final story segment keeps its first 720 px and continues with five
+uniformly scaled platform sprites overlapping by 46 px at the same walk
+height. These visual joins add no collision boundaries or gap credits.
 Enable debug drawing with `ZAWGYI_TERRAIN_DEBUG=1`.
 `apply_quality()` is a deliberate no-op.
 
@@ -769,20 +832,22 @@ on landing. Coordinates are in world pixels.
 | --- | ---: | --- | ---: |
 | Courage | 3299 | Trust | 3344 |
 | Trust | 5685 | Determination | 5715 |
-| Determination | 8008 | Farewell | 8028 |
+| Determination | 8008 | Farewell | 8908 |
 
 In `scripts/main.gd`, `visits_finished` advances on departure or skip.
 Shrine progress and visits survive respawn. The farewell takes priority
 even if a jump crosses the Guardian threshold. `scripts/trial_banner.gd`
 uses the chapter divider in the safe area. Titles appear during movement.
 Completion uses the shrine’s existing gold motes, chime and vibration.
-The bird approaches while the message fades. Reduced motion allows the
-message to finish before dialogue opens.
+The grounded encounter dispatcher waits for the banner to exit before
+starting an approach. Pause hides and freezes the banner. A single skip
+button changes from Skip Story to Skip Dialogue as speech begins.
+Closing stops the current sequence before the departure or result handoff.
 
 Every human Chapter I load includes the meeting, including full restarts.
 Checkpoint retries stay in the same scene and skip the meeting. The HUD stays hidden and simulation stays stopped through the
 encounter. Skipping the opening or title still leads to the meeting.
-Skip Conversation applies only to the current run. Watch AI and
+Skip Dialogue applies only to the current run. Watch AI and
 headless training bypass the encounter. Reduced motion goes directly to
 the perched bird with instant lines and no camera movement.
 
@@ -870,12 +935,9 @@ colour, alpha ramp ending 55 — solid, not near-black, not washed out).
 Drift 14–20px/s rightward, bobbing, y clamped 60–170, wraps. Gated by
 wildlife tier ∧ ¬reduced; reduced pauses flapping.
 
-**Reserved songbird:** the teal-gold songbird is a future story character,
-**not** ambient wildlife, and must not be spawned as decoration. Its frames
-exist only as source art in `raw_assets/creatures/` (`songbird-frame-0..3.png`
-512×512, flight/flap sheets); nothing in the game preloads them. (The flight
-sheet was premultiplied against black and is correctly extracted by
-un-premultiplying alpha.)
+**Tay Yi** uses `scenes/songbird.tscn` and the sprites in
+`assets/characters/songbird/` for story encounters and the altar perch.
+Keep the character separate from ambient wildlife.
 
 ### 11.9 Audio
 

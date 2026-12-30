@@ -168,6 +168,21 @@ func translate_icons() -> void:
 			icon(item, item.get_meta("glyph"), item.get_meta("hint_key"))
 
 
+func bug(parent: Control) -> void:
+	var mark := Control.new()
+	mark.custom_minimum_size = Vector2(18, 18)
+	mark.size_flags_vertical = SIZE_SHRINK_CENTER
+	mark.mouse_filter = MOUSE_FILTER_IGNORE
+	parent.add_child(mark)
+	mark.draw.connect(func() -> void:
+		mark.draw_circle(Vector2(9, 5), 3, GOLD, true, -1, true)
+		mark.draw_circle(Vector2(9, 11), 5, GOLD, true, -1, true)
+		mark.draw_line(Vector2(9, 8), Vector2(9, 16), DARK, 1)
+		for side in [-1, 1]:
+			for y in [-1, 0, 1]:
+				mark.draw_line(Vector2(9 + side * 3, 11 + y * 2), Vector2(9 + side * 8, 11 + y * 5), GOLD, 1.4, true)
+	)
+
 func button(parent: Control, title: String, callback: Callable, glyph := "", art := "") -> Button:
 	var item := Button.new()
 	item.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -181,13 +196,16 @@ func button(parent: Control, title: String, callback: Callable, glyph := "", art
 		var group := stack(item, true, 6)
 		group.mouse_filter = MOUSE_FILTER_IGNORE
 		pin(item, group, PRESET_FULL_RECT)
-		var symbol := TextureRect.new()
-		symbol.texture = load("res://assets/ui/icons/%s.svg" % glyph)
-		symbol.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		symbol.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		symbol.custom_minimum_size.x = 18
-		symbol.mouse_filter = MOUSE_FILTER_IGNORE
-		group.add_child(symbol)
+		if glyph == "Bug":
+			bug(group)
+		else:
+			var symbol := TextureRect.new()
+			symbol.texture = load("res://assets/ui/icons/%s.svg" % glyph)
+			symbol.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			symbol.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			symbol.custom_minimum_size.x = 18
+			symbol.mouse_filter = MOUSE_FILTER_IGNORE
+			group.add_child(symbol)
 		label(group, title, 15)
 		item.accessibility_name = tr(title)
 		var measure := func() -> void:

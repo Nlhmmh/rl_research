@@ -8,12 +8,12 @@ func _ready() -> void:
 	illuminate(62, Color("7ef2db"), 30, 14, true)
 
 
-func activate() -> void:
+func activate(animate := true) -> void:
 	if active:
 		return
 	active = true
 	glow.modulate = Color("cdff83")
-	if reduced:
+	if reduced or not animate:
 		return
 	if motes.visible:
 		motes.color = Color("ffe38a")

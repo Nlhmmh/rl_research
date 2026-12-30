@@ -41,7 +41,7 @@ func start(forest: Node, ui: Fantasy, gain: float) -> void:
 	hero.flip_h = false
 	dialogue = Dialogue.new()
 	dialogue.setup(ui, gain)
-	# The clearing is at the right camera limit. Keep both faces clear below.
+	# Keep both faces clear below the panel.
 	dialogue.panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	dialogue.panel.anchor_right = 0.73
 	dialogue.panel.grow_vertical = Control.GROW_DIRECTION_END
@@ -51,6 +51,7 @@ func start(forest: Node, ui: Fantasy, gain: float) -> void:
 	dialogue.skip.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	dialogue.skip.offset_left = -204
 	dialogue.skip.offset_top = -48
+	dialogue.closing.connect(_stop_wake)
 	dialogue.line_started.connect(_speak)
 	dialogue.line_completed.connect(_idle)
 	dialogue.dialogue_completed.connect(_finish)
@@ -121,12 +122,14 @@ func handle(event: InputEvent) -> void:
 func skip() -> void:
 	dialogue.close(true)
 
-func _finish() -> void:
+func _stop_wake() -> void:
 	sequence.kill()
 	hum.stop()
 	dust = 0
 	queue_redraw()
 	camera.offset = Vector2.ZERO
+
+func _finish() -> void:
 	actor.modulate = Color.WHITE
 	actor.play(&"idle")
 	state = State.COMPLETED
@@ -140,5 +143,5 @@ func cancel() -> void:
 	camera.position = origin
 	camera.offset = Vector2.ZERO
 	get_parent().set_camera_frozen(false)
-	dialogue.queue_free()
+	dialogue.dispose()
 	dialogue = null

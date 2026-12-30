@@ -1,5 +1,6 @@
 extends Control
 
+signal closing
 signal dialogue_started
 signal speaker_changed(id: StringName)
 signal line_started(entry: Dictionary)
@@ -24,6 +25,7 @@ var cooldown := 0.0
 var reduced := false
 var active := false
 var transition: Tween
+var portrait_fade: Tween
 
 func setup(ui: Fantasy, gain: float) -> void:
 	reduced = ui.reduced
@@ -62,7 +64,7 @@ func setup(ui: Fantasy, gain: float) -> void:
 	body.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	panel.hide()
 	skip = Button.new()
-	skip.text = tr("Skip Conversation")
+	skip.text = tr("Skip Story")
 	skip.focus_mode = FOCUS_NONE
 	skip.add_theme_font_size_override("font_size", 15)
 	skip.pressed.connect(close.bind(true))
@@ -74,6 +76,7 @@ func setup(ui: Fantasy, gain: float) -> void:
 	set_process(false)
 
 func start(sequence: Array[Dictionary]) -> void:
+	skip.text = tr("Skip Dialogue")
 	lines = sequence
 	active = true
 	index = -1
@@ -94,7 +97,8 @@ func _next() -> void:
 	if index == 0 or entry.id != lines[index - 1].id:
 		speaker_changed.emit(entry.id)
 		portrait.modulate.a = 0.35
-		create_tween().tween_property(portrait, "modulate:a", 1.0, 0.16)
+		portrait_fade = create_tween()
+		portrait_fade.tween_property(portrait, "modulate:a", 1.0, 0.16)
 	portrait.texture = entry.portrait
 	speaker.text = "◇  " + tr(entry.name)
 	body.text = tr(entry.text)
@@ -155,11 +159,25 @@ func handle(event: InputEvent) -> void:
 	else:
 		_next()
 
+func dispose() -> void:
+	active = false
+	set_process(false)
+	cue.stop()
+	if portrait_fade:
+		portrait_fade.kill()
+	if transition:
+		transition.kill()
+	hide()
+	queue_free()
+
 func close(skipped: bool) -> void:
 	if not skip.visible:
 		return
+	if portrait_fade:
+		portrait_fade.kill()
 	active = false
 	skip.hide()
+	closing.emit()
 	set_process(false)
 	cue.stop()
 	if transition:

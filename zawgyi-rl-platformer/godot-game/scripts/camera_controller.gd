@@ -24,6 +24,7 @@ var _target_feet := Vector2(Sim.SPAWN, Sim.FLOOR_Y)
 var _target_vx := 0.0
 var _grounded := true
 var _has_target := false
+var discovery_zoom := 1.0
 var _frozen := false
 var _impact_active := false
 var _reduced_motion := false
@@ -179,7 +180,7 @@ func _process(delta: float) -> void:
 		_victory_multiplier = lerpf(1.0, VICTORY_ZOOM_MULTIPLIER, t * t * (3.0 - 2.0 * t))
 		if t >= 1.0:
 			_victory_active = false
-	var target_zoom := _zoom_target * _victory_multiplier
+	var target_zoom := _zoom_target * _victory_multiplier * discovery_zoom
 	var zoom_weight := 1.0 - exp(-ZOOM_SMOOTHING_SPEED * delta)
 	var new_zoom := lerpf(zoom.x, target_zoom, zoom_weight)
 	if not is_equal_approx(new_zoom, zoom.x):

@@ -63,10 +63,10 @@ export GODOT=godot  # When Godot 4.8 is on PATH
   over still illustrations and skips the chapter walk-in.
 - **Tay Yi** meets Zawgyi on the first platform after the Chapter I walk-in.
   Tap, click or press Space, Enter or Right to reveal a line, then again to
-  advance. **Skip Conversation** or Escape ends only the current encounter.
+  advance. **Skip Dialogue** or Escape ends only the current encounter.
   After two gaps, meet Tay Yi at the arch for **Courage**. Pass the first two shrines
   to meet Tay Yi again for **Trust** and **Determination**. Each shrine marks
-  one trial complete. Tay Yi returns at the third shrine before the Guardian.
+  one trial complete. Tay Yi returns about five seconds beyond the third shrine.
   Falls preserve completed meetings and trials. A chapter restart resets both.
   Reduced motion keeps the bird perched and reveals whole lines immediately.
 - **Play Game** uses A/D or arrows to move and W, Up or Space to jump.
@@ -83,8 +83,18 @@ export GODOT=godot  # When Godot 4.8 is on PATH
   Spirits approach within their patrol area. Jump over low Spirits and Nagas.
   Walk under high Spirits and time your next jump clear of their patrols.
   Touching an enemy returns you to your shrine and resets patrols.
-- **Ancient Stone Guardian** awakens after the third shrine. Use Tay Yi’s
+- **Ancient Stone Guardian** awakens about six seconds beyond Tay Yi. Use Tay Yi’s
   conversation controls to advance or skip. A full restart resets the meeting.
+- **Heart of the Forest** starts automatically after you walk about five
+  seconds beyond the Guardian. Press Continue, Enter or Space to hear Tay Yi’s last words.
+  Finish or skip the dialogue to complete Chapter I. Skip Story during
+  discovery awards the Heart and goes straight to chapter completion.
+  Replay Chapter starts a fresh run and keeps your saved relic.
+  Chapter II is coming soon.
+- **Debug Tools** is available in debug builds from the main menu or pause.
+  Jump to a trial, sanctuary, checkpoint or individual event. These runs
+  show DEBUG and leave campaign flags untouched. Restart and Replay Chapter
+  start normal runs. Journey time includes dialogue and excludes pauses.
 - **Watch AI** offers a random baseline and available JSON policies. Choose a
   policy and press Start. Cycle 1×, 2× and 4×. Details shows the episode,
   Decision shows the last input and values, and History shows recorded results.
