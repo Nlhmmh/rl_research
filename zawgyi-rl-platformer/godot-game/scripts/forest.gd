@@ -136,6 +136,8 @@ const Discovery = preload("res://scripts/relic_discovery.gd")
 var discovery: Discovery
 var guardian: Node2D
 var traps: HazardView
+const Atmosphere = preload("res://scripts/forest_atmosphere.gd")
+var atmosphere: Atmosphere
 var checkpoints: StoryForest
 var veil: ColorRect
 const ImpactFeedbackController = preload("res://scripts/impact_feedback_controller.gd")
@@ -178,13 +180,26 @@ func _ready() -> void:
 	# Foreground remains in camera space with automatic horizontal scroll.
 	var frame: Sprite2D = $FoliageFrame/Art
 	frame.scale = Vector2.ONE * Sim.HEIGHT / frame.texture.get_height()
-	# The faster foreground scroll can cross the right edge near the goal.
 	var continuation := frame.duplicate() as Sprite2D
-	continuation.flip_h = true
-	continuation.position.x = frame.texture.get_width() * frame.scale.x
-	$FoliageFrame.add_child(continuation)
 	if checkpoints:
+		# 1991 source pixels at the existing scale give an exact 1485 px repeat.
+		const OVERLAP := 181
+		frame.region_enabled = true
+		frame.region_rect = Rect2(0, 0, frame.texture.get_width() - OVERLAP, 434)
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://scripts/forest_join.gdshader")
+		mat.set_shader_parameter("foliage", true)
+		mat.set_shader_parameter("overlap_px", float(OVERLAP))
+		frame.material = mat
+		continuation.region_enabled = true
+		continuation.region_rect = frame.region_rect
+		continuation.material = mat
+		continuation.position.x = frame.region_rect.size.x * frame.scale.x
 		$FoliageFrame.repeat_size.x = continuation.position.x * 2.0
+	else:
+		continuation.flip_h = true
+		continuation.position.x = frame.texture.get_width() * frame.scale.x
+	$FoliageFrame.add_child(continuation)
 	get_viewport().size_changed.connect(fit)
 	fit()
 	camera.set_reduced_motion(reduced_motion)
@@ -192,6 +207,11 @@ func _ready() -> void:
 	# segment, surface line aligned to layout.surface(i) from measured anchors; see terrain/.
 	terrain = TerrainRendererC.build($Platforms, $Decor, layout)
 	if layout.level == Sim.STORY:
+		if DisplayServer.get_name() != "headless":
+			atmosphere = Atmosphere.new()
+			add_child(atmosphere)
+			move_child(atmosphere, $Platforms.get_index())
+			atmosphere.setup(layout, checkpoints, discovery.position)
 		stone.hide()
 		stone_fx.hide()
 		stone_fx.process_mode = PROCESS_MODE_DISABLED
@@ -234,6 +254,8 @@ func apply_effects(tier: int, is_reduced: bool) -> void:
 		camera.call("set_reduced_motion", is_reduced)
 	if not is_node_ready():
 		return
+	if atmosphere:
+		atmosphere.apply_quality(tier, is_reduced)
 	if discovery:
 		discovery.reduced = is_reduced
 		discovery.mote_count = mini(20, Fx.ambient_particles(tier))

@@ -46,13 +46,17 @@ const FALLS := [Vector2(148, 378), Vector2(1290, 278)]
 func _ready() -> void:
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = 0xA17B + 77
-	_build_fireflies()
+	var story: bool = get_parent().layout.level == Sim.STORY and DisplayServer.get_name() != "headless"
+	if not story:
+		_build_fireflies()
 	_build_petals()
-	_build_mist()
-	_build_rays()
+	if not story:
+		_build_mist()
+		_build_rays()
 	_build_clouds()
-	_build_waterfalls()
-	_build_wildlife()
+	if not story:
+		_build_waterfalls()
+	_build_wildlife(not story)
 	apply_quality(tier, reduced)
 
 func _ready_rng() -> RandomNumberGenerator:
@@ -278,9 +282,9 @@ func _build_waterfalls() -> void:
 		_waterfalls.append(root)
 
 # --- wildlife (decorative only) ---------------------------------------------
-func _build_wildlife() -> void:
+func _build_wildlife(include_butterflies: bool) -> void:
 	# Butterflies: two soft-sprite wanderers near the flower bands.
-	for i in 2:
+	for i in range(2 if include_butterflies else 0):
 		var b := Node2D.new()
 		b.name = "Butterfly%d" % i
 		# The ambience layer follows the camera. Keep flower patches in world space.
@@ -418,3 +422,8 @@ func _process(delta: float) -> void:
 		else:
 			n.position.x = wrapf(n.position.x + float(n.get_meta("speed")) * delta, -40.0, Sim.WIDTH + 40.0)
 			n.position.y += sin(_time * 1.3 + phase) * 6.0 * delta
+
+
+func set_story_wind(strength: float) -> void:
+	for emitter: CPUParticles2D in [_leaves, _petals]:
+		emitter.gravity.x = 5.0 * strength

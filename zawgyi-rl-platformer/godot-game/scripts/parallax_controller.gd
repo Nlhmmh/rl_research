@@ -2,6 +2,10 @@ extends Node2D
 ## Independent canvases use logical viewport units. Only the foreground
 ## uses automatic Parallax2D scrolling in the gameplay canvas.
 const Sim = preload("res://scripts/environment.gd")
+const JOIN = preload("res://scripts/forest_join.gdshader")
+# Stop before the first near waterfall (x=168) and the temple cascade (x=1504).
+const OVERLAPS := {&"ForestNear": 150.0, &"MountainsTemple": 380.0}
+
 # Horizontal travel, vertical travel and gameplay zoom influence.
 const LAYERS := {
 	"DistantBackground/Sky": Vector3(0.05, 0.0, 0.0),
@@ -17,6 +21,7 @@ class Sheet:
 	var original: Transform2D
 	var travel: Vector3
 	var width: float
+	var period := 0.0
 
 var _sheets: Array[Sheet] = []
 @onready var _camera: Camera2D = $"../Camera"
@@ -39,15 +44,34 @@ func _ready() -> void:
 
 
 func extend_sheets() -> void:
-	# Neighbours share the original texture. At a sheet boundary the
-	# centre and its neighbours swap orientation without a texture seam.
 	for sheet in _sheets:
 		var art: Sprite2D = sheet.node.get_node("Art")
+		var overlap := float(OVERLAPS.get(sheet.node.name, 0.0))
+		if overlap > 0:
+			# Only the narrow overlap needs the join shader. Art stays at the
+			# source origin so waterfall anchors still use original pixels.
+			var size := art.texture.get_size()
+			var period := size.x - overlap
+			sheet.period = period * art.scale.x
+			art.region_enabled = true
+			art.region_rect = Rect2(overlap, 0, period - overlap, size.y)
+			art.offset.x = overlap
+			var edge := Sprite2D.new()
+			edge.texture = art.texture
+			edge.centered = false
+			edge.region_enabled = true
+			edge.region_rect = Rect2(0, 0, overlap, size.y)
+			var mat := ShaderMaterial.new()
+			mat.shader = JOIN
+			mat.set_shader_parameter("overlap_px", overlap)
+			edge.material = mat
+			art.add_child(edge)
 		for side in [-1, 1]:
 			var neighbour := art.duplicate() as Sprite2D
-			neighbour.flip_h = true
-			neighbour.position.x = sheet.width * side
+			neighbour.flip_h = sheet.period == 0
+			neighbour.position.x = (sheet.period if sheet.period else sheet.width) * side
 			sheet.node.add_child(neighbour)
+	_apply()
 
 
 func _process(_delta: float) -> void:
@@ -71,10 +95,10 @@ func _apply() -> void:
 		var origin_x := -margin - clampf(dx, -margin, margin)
 		var scale_x := factor
 		if _camera.limit_right > Sim.WIDTH:
-			var width := sheet.width * factor
+			var width := (sheet.period if sheet.period else sheet.width) * factor
 			var tile := floori(dx / width + 0.5)
 			origin_x = -margin - (dx - tile * width)
-			if tile % 2 != 0:
+			if sheet.period == 0 and tile % 2 != 0:
 				scale_x = -factor
 				origin_x += width
 		var dy := (Sim.HEIGHT * 0.5 - center.y) * rate.y * base

@@ -219,7 +219,7 @@ windows.
 | `Platforms` / `Decor` | Empty / `platform_decor.gd` (disabled, §11.5); terrain holders added by `TerrainRenderer.build` (§11.4) |
 | `StoneFx`, `Stone`, `Zawgyi`, `HeroFx` | FX, stone and hero `AnimatedSprite2D`s (frames filled in code) |
 | `Foreground` | `foreground.gd` (creates its own Parallax2D fern child) |
-| `FoliageFrame` | `Parallax2D` z30, scroll (1.15,1) → `Art`; flipped continuation duplicated by `forest.gd` |
+| `FoliageFrame` | `Parallax2D` z30, scroll (1.15,1) → `Art`; story repeats in the same direction with detached leaves masked, classic flips its continuation |
 | `ParallaxController`, `Camera` | `parallax_controller.gd` (§11.3); `Camera2D` (480,270) with `ResponsiveCamera` (§11.2) |
 | 18 `AudioStreamPlayer`s | BoltCast, BoltImpact, EnemyDefeat, Pickup, VictorySparkle, VictoryFanfare, Jump, Land, Footstep, Skid, Fall, Timeout, FallingWhistle, GapCleared, EpisodeStart, WaterfallLoop, BirdsLoop, StoneHumLoop (§11.9) |
 
@@ -779,13 +779,17 @@ The six backdrop sheets live on two independent `CanvasLayer`s
 `follow_viewport_enabled=false`) and are positioned in code each frame —
 not by engine parallax scrolling. Only `FoliageFrame` and the
 `foreground.gd` ferns use engine `Parallax2D`. Each sheet's `Art` is scaled
-to `Sim.HEIGHT/tex_height` with mirrored neighbours for story play.
+to `Sim.HEIGHT/tex_height`. In story play, ForestNear and MountainsTemple
+repeat in the same direction. [forest_join.gdshader](godot-game/scripts/forest_join.gdshader)
+blends 150 and 380 source pixels respectively at their joins. The foreground
+uses a 181 px overlap and masks three detached patches below the vines.
+Other background sheets retain mirrored neighbours.
 
 Per-layer travel `Vector3(x, y, zoom-influence)`, applied after the camera
 (`process_priority = camera+1`, also on `size_changed`):
 `base=vp.y/540`; `lens=zoom.x/base` (removes expand-height factor);
 `factor=max(vp.x/sheet_width, base·lerp(1,lens,z))`; x-origin clamped by
-margin in classic and wrapped across mirrored sheets in story, y from camera centre plus `extra_height·0.7` registration for the
+margin in classic and wrapped across repeating sheets in story, y from camera centre plus `extra_height·0.7` registration for the
 lower canopy.
 
 | Layer | x | y | zoom influence |
@@ -864,12 +868,41 @@ assets ship but render nothing.
 | --- | --- |
 | `fx_config.gd` (56) | Tiers LOW0/MEDIUM1/HIGH2 (default Medium); seeded RNG `0x5EED+20261226`; ambient [10,26,44], petals [4,10,16], mist [1,3,4], rays/wildlife/decor ≥MEDIUM, hero particles [6,12,20], particle scale [0.7,1.0,1.25], glow α [0.4,0.7,1.0], wind 14 |
 | `fx_textures.gd` (115) | Cached procedural textures: soft disc/glow 64², spark 6², mist puff 256×64, petal 10×7, frond sprig 96², `glow_sprite()` |
-| `forest_ambience.gd` (418) | Own RNG (`0xA17B+77`). Fireflies 44 gold (7s) + 18 pale-green low (9s); petals 16 / leaves 12 drift; 4 mist bands (y 300/372/452/508) wrapping; 5 sun-ray holders @18°; 4 cloud wisps parented to `Sky`; 2 butterflies; 2 flocks (§11.8); waterfalls (below). `fx_zoom_inverse()=1/camera.zoom` counter-scales world-particle sizes. Reduced motion: counts ×0.35, mist band 0 only; rays/wildlife need tier≥MEDIUM ∧ ¬reduced; waterfalls and clouds are **not** tier/reduced-hidden |
+| `forest_ambience.gd` (classic configuration) | Own RNG (`0xA17B+77`). Fireflies 44 gold (7s) + 18 pale-green low (9s); petals 16 / leaves 12 drift; 4 mist bands (y 300/372/452/508) wrapping; 5 sun-ray holders @18°; 4 cloud wisps parented to `Sky`; 2 butterflies; 2 flocks (§11.8); waterfalls (below). `fx_zoom_inverse()=1/camera.zoom` counter-scales world-particle sizes. Reduced motion: counts ×0.35, mist band 0 only; rays/wildlife need tier≥MEDIUM ∧ ¬reduced; waterfalls and clouds are **not** tier/reduced-hidden |
 | `hero_fx.gd` (190) | Pools: staff glow+sparks, run dust 14, burst 20, magic burst 18, trail 16, ring pulse 0.7s, squash 0.16s; budgets scale with tier, ×0.4 reduced, ×1/speed |
 | `stone_fx.gd` (73) | Halo 120px pulsing, orbit sparks [6,14,22], celebrate ring 0.5→3.2×/0.9s |
 | `foreground.gd` (44) | Parallax2D 1.12 z20 ferns (`fern-fronds.png`, tint `#274A3C` α0.4–0.6); hidden under reduced motion |
 
-Waterfalls: `FALLS=[(148,378),(1290,278)]` measured on `forest-near.png` at
+**Chapter I atmosphere.** [forest_atmosphere.gd](godot-game/scripts/forest_atmosphere.gd)
+replaces the legacy butterflies, fireflies, mist, rays and waterfall particles
+in rendered story scenes. Birds, clouds, petals and leaves still come from
+`forest_ambience.gd`. The simulator never creates this presentation layer.
+Classic and headless scene checks retain the original ambience described above.
+
+| Section | Start x | Atmosphere |
+| --- | ---: | --- |
+| Entrance | 0 | Warm daylight, gentle breeze, golden butterflies |
+| Courage | 1357 | Strong golden highlights and livelier plants |
+| Trust | 3319 | Turquoise haze, mystical butterflies and fireflies |
+| Determination | 5705 | Deeper canopy shadows and strongest leaf drift |
+| Heart of the Forest (sanctuary) | 8028 | Quiet wind, golden shafts, emerald light and denser insect clusters |
+
+Wind, shaft intensity, shadows and mist tint blend across 440 px around each
+boundary. Rooted flower patches and ferns share a wind material. The hanging
+foliage uses a top anchor. Terrain paintings remain static. Two canopy layers
+carry edge-faded mist. Four curved strips on ForestNear and MountainsTemple
+sample eight flow cells at 12 fps for highlights with eight splash cells at
+6 fps. Waterfall overlays repeat with their parent artwork. Alignment still needs visual
+review while scrolling, especially at the two-step cascade.
+
+Six-cell insects use world anchors, a separate seeded RNG and viewport
+culling. Golden and mystical butterflies animate at 12 and 10 fps, rest
+near flowers and lift away from the hero. Fireflies pulse at ruins, mushrooms,
+shrines and the altar with 3 fps animation. Medium/High draw up to 5/10
+butterflies and 10/20 fireflies. Low or reduced motion keeps static plants
+and sacred glows and disables the new animation. Device performance is unmeasured.
+
+Classic waterfalls: `FALLS=[(148,378),(1290,278)]` measured on `forest-near.png` at
 1550×540, rooted under `ForestNear/WaterfallLayer` at `x·3·540/1550≈×1.045`
 (parent sheet is scaled); 22 streak particles (0.55s, 90–140px/s down), mist
 puff at y+62, 8 splash sparks at y+64. `forest.gd` `FALLS_X=[148.0,1290.0]`
