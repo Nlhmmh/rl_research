@@ -11,7 +11,11 @@
 > `stone_guardian.gd`, `relic_discovery.gd`, `sacred_altar.gd`,
 > `relic_acquisition.gd`, `opening_story.gd`, `ending_story.gd`,
 > `trial_banner.gd`, `locales.gd`, `main.gd` (story dispatch),
-> `terrain/terrain_renderer.gd`, `scenes/forest.tscn`, `scenes/stone_guardian.tscn`.
+> `forest.gd`, `dialogue.gd`, `chapter_intro.gd`, `story_player.gd`,
+> `forest_actor.gd`, `hazard_view.gd`, `impact_feedback_controller.gd`,
+> `controls.gd`, `forest_atmosphere.gd` (presentation only, §13),
+> `terrain/terrain_renderer.gd`, `tests/game.gd`,
+> `scenes/forest.tscn`, `scenes/stone_guardian.tscn`.
 
 ## 0. Conventions
 
@@ -59,8 +63,10 @@
 
 Per step: time cost −0.01; signed displacement `0.05 × Δx`; new-grounded
 progress `+0.02 × Δnew` only if grounded before *and* after (furthest-x
-high-water mark, cannot be farmed); jump takeoff −0.5; safely passing a
-gap (grounded at `next_segment_left + 8`) +4 once per gap; terminal
+high-water mark, cannot be farmed); jump takeoff −0.5 only when the step
+began grounded (Human V2 coyote takeoffs, which begin airborne, are not
+charged); safely passing a gap (grounded at `next_segment_left + 8`)
++4 once per gap; terminal
 +100 (goal) / −40 (fall/timeout). Human Play does not display reward.
 Action IDs: `0 Idle, 1 Left, 2 Right, 3 Jump, 4 Jump left, 5 Jump right`
 (direction = `id % 3`, jump = `id ≥ 3`).
@@ -105,11 +111,13 @@ The grass meets the roots at source y 970. This puts the branch 80 px
 above ground, within the 87.75 px jump. A 410 px tree would require a
 128 px jump at the same root depth. Roots, canopy, twigs and trunk
 are scenery. Only the main branch supports downward landings.
-Jump near x 5150 to land on it, then tap Jump for a short hop over the thorns. The direct
+Jump near x 5150 to land on it, then walk or hop off its end (x 5322)
+past the thorns. The direct
 route jumps near x 5228 and passes the lookout before descending.
 `tests/game.gd` verifies every gap
 with takeoffs 18–20 px before the lip. Continuous forward movement from
-spawn reaches the simulator goal (x=10588) in 3504 steps (58.4 s);
+spawn reaches the simulator goal (x=10588) in 3504 steps (58.4 s) on the
+Human Play route check (3503 steps on the combat route check);
 cruising speed is 3 px/tick whether walking or airborne.
 
 ### Narrative sections (not geometry breaks)
@@ -173,14 +181,16 @@ leaving the ledge**:
 3. `COLLAPSING` — `ceil(6 frames × 60/12 fps) =` **30 ticks**, support ends.
 4. `INACTIVE` — **240 ticks (4 s)**, gap where the ledge was.
 5. `REGENERATING` — fades in over **18 ticks**, becomes `STABLE` only
-   once that 18-tick fade elapsed *and* the 120×34 px volume above the
-   span is clear of the player's swept body.
+   once that 18-tick fade elapsed *and* the 120×34 px rect beginning at
+   the surface and extending 34 px below it (y-down) is clear of the
+   player's swept body.
 
 ### 3.3 Falling boulders — 2 boulders
 
 Both boulders have a 29 px radius and 90 px trigger half-width.
 P12 triggers at x 5860–6040 around 5950. P14 triggers at x 6680–6860
-around 6770. Both leave room to wait clear of the impact.
+around 6770; entry also requires `feet.y ≤ surfY + 4`. Both leave room
+to wait clear of the impact.
 
 Phase timeline:
 
@@ -259,8 +269,8 @@ as hazards).
 
 `story_forest.gd`: one checkpoint scene per shrine, placed at
 `platform_left + 180` on platforms idx 6, 11, 16. Sprite height 164 px,
-base fraction 1203/1248, mint glow (radius 62, 30 motes burst),
-no collision.
+base fraction 1203/1248, mint glow centred 62 px above the shrine origin
+(radius 30, 14-mote burst), no collision.
 
 | # | Platform | Shrine centre (x, y) | Activation trigger | Trial completed |
 |---|---|---|---|---|
@@ -306,12 +316,12 @@ the forest exists. 4 shots (`opening_story.gd`), total 26 s:
 | 4 | `intro-04-departure.jpeg` | And so, beneath the morning sun, his extraordinary journey began. | ဒီလိုနဲ့ မနက်ခင်း နေရောင်ခြည်အောက်မှာ ဇော်ဂျီရဲ့ ထူးခြားဆန်းကြယ်တဲ့ ခရီးစဉ် စတင်ခဲ့တယ်။ | 6.0 | fade 1.0, zoom 1.08→1.0, sun |
 
 Skip/finish saves `opening_seen` and enters Human Play. Then the
-**Chapter I intro card** (4.2 s, skipped by any key/tap; absent under
+**Chapter I intro card** (4.2 s, skipped by any key, tap or click; absent under
 reduced motion): numeral `I` / `၁`, texts **CHAPTER I** (အခန်း ၁) ·
 **Himavanta Forest** (ဟိမဝန္တာတော) · **The Awakening** (နိုးထခြင်း) ·
-hint **Press any key or tap to skip** (ကျော်ရန် ခလုတ်တစ်ခုနှိပ်ပါ သို့မဟုတ် ထိပါ).
-During 1.6–3.65 s the hero walks in from the left edge to spawn (80, 420)
-while the card fades. The intro ends into **Tay Yi visit 0** (§6.2) —
+hint **Skip Story** (ဇာတ်လမ်းကို ကျော်မည်).
+During 1.6–3.65 s the hero walks in from the left edge to spawn (80, 420);
+the card then fades during 3.65–4.20 s. The intro ends into **Tay Yi visit 0** (§6.2) —
 every fresh human load, including full restarts; checkpoint retries in
 the same run skip it.
 
@@ -400,9 +410,10 @@ completed, fade 0.35 s):
   after Tay Yi's farewell, once only per run (state `DORMANT` →
   `COMPLETED`; stays idle until a full restart).
 - Sequence: camera pans between hero (facing right) and guardian
-  (0.55 s, skipped under reduced motion) → 8-frame awakening clip with
-  stone-hum loop (gain×0.24), camera rumble (shake 1.4 px) and 7 stone
-  chips → `idle` → 0.32 s pause → dialogue. The Guardian is **not** a
+  (0.55 s) → 8-frame awakening clip with stone-hum loop (gain×0.24),
+  camera rumble (shake 1.4 px) and 7 stone chips → `idle` → 0.32 s pause →
+  dialogue. Under reduced motion the pan, rumble and chips are omitted;
+  the awakening clip, hum and dialogue still play. The Guardian is **not** a
   patrol enemy: it has no HP, takes no damage, and cannot be fought.
 - Dialogue (6 lines; Guardian talks only on its own lines):
 
@@ -437,20 +448,22 @@ extends `sacred_altar.gd`) plays:
 | Hero walk-in | 2.0 s | Hero walks from wherever he froze to the ceremony spot **(10694.24, 405)**; camera moves to framing point **(10764.24, 333)** (anchor +(−42,−72)) and discovery zoom ×1.04 (zoom skipped under reduced motion) |
 | Three seals | 1.0 s each, in trial order | Source-px (700/739/778, 223) in the sanctuary painting → world **(10789.86, 426.84)**, **(10806.24, 426.84)**, **(10822.62, 426.84)**; stone hum pitch rises 0.85 → 0.99 → 1.13 |
 | Heart reveal | `reveal_seconds` = 3.0 s | Heart (`heart-of-forest-float.png`, 8 cells @6 fps, scale 0.23) rises **80 px** from socket **(10806.24, 387.78)** to peak **(10806.24, 307.78)**; sparkle sound |
-| Acquisition flight | `flight_seconds` = 2.0 s | Heart flies (arc +30 px, +6 reduced) to target **(10717.24, 363)** (ceremony +(23,−42)). At 80% of the flight the relic **registers** (`forest_heart` saved) + pickup sound + pulse |
-| Relic panel | modal, waits for Continue | **SACRED RELIC ACQUIRED** · **Heart of the Forest** · "The wisdom of nature resides within you." · slots: Forest · Acquired / River · Locked / Mountain · Locked · **1 of 3 Sacred Relics Discovered** · button **Continue** |
+| Acquisition flight | `flight_seconds` = 2.0 s | Heart flies (arc +30 px, +6 reduced) to target **(10717.24, 363)** (ceremony +(23,−42)). At 80% of the flight the relic **registers** (`forest_heart` saved) + pickup sound + pulse; a finish/skip before that also registers it (see below) |
+| Relic panel | modal, waits for Continue | **SACRED RELIC ACQUIRED** · **Heart of the Forest** · "The wisdom of nature resides within you." · slots **Forest** / **River** / **Mountain** (first success-coloured with aura; other two darkened with a lock glyph — no status suffix text) · **1 of 3 Sacred Relics Discovered** · button **Continue** |
 | Wisdom dialogue | 5 lines (§ below) | Tay Yi perched at **(10846.56, 396.18)** (source px 835,150), idle/talk poses; hero idle facing right |
 | Ending cinematic | only via Continue | 3 shots (§6.6), then chapter result |
 
 Burmese panel strings: အထွတ်အမြတ် ရတနာ ရရှိပြီ · တောရဲ့နှလုံးသား ·
-သဘာဝတရားရဲ့ ဉာဏ်ပညာဟာ သင့်ရင်ထဲမှာ ကိန်းအောင်းနေပြီ · တော · ရရှိပြီ /
-မြစ် · ပိတ်ထားဆဲ / တောင် · ပိတ်ထားဆဲ · အထွတ်အမြတ် ရတနာ ၃ ပါးအနက် ၁ ပါးကို တွေ့ရှိပြီ ·
+သဘာဝတရားရဲ့ ဉာဏ်ပညာဟာ သင့်ရင်ထဲမှာ ကိန်းအောင်းနေပြီ။ ·
+တော / မြစ် / တောင် · အထွတ်အမြတ် ရတနာ ၃ ပါးအနက် ၁ ပါးကို တွေ့ရှိပြီ ·
 button ဆက်ရန်.
 
 Skipping *before* Continue (Skip Story during the ceremony) jumps
 straight to the chapter result — no ending cinematic, no wisdom
-dialogue. The simulator goal at **x=10588** (`STORY_GOAL = CLEARING +
-240`) is *not* what ends a human run — grounded dispatch at 10348 fires
+dialogue — but `_finish()` still registers the relic, so
+`relic_forest_heart` is saved even on an early skip. The simulator goal
+at **x=10588** (`STORY_GOAL = CLEARING + 240`) is *not* what ends a
+human run — grounded dispatch at 10348 fires
 first; the goal condition remains for deterministic route checks.
 
 **Wisdom dialogue (after Continue):**
@@ -480,7 +493,7 @@ Ending shots (`ending_story.gd`, 18 s total; plays over the frozen run):
 **Chapter result panel:** CHAPTER I · Himavanta Forest · CHAPTER
 COMPLETED · Heart of the Forest Acquired · **Journey time** (mm:ss of
 chapter ticks, incl. intro/dialogues/discovery, excl. opening/ending,
-pause and suspension) · **Deaths** · **Trials completed** (n/3) ·
+pause, suspension and the stopped fall presentation) · **Deaths** · **Trials completed** (n/3) ·
 "Chapter II — Sacred River: Coming Soon" · buttons Replay Chapter /
 Main Menu. Burmese: အခန်း အောင်မြင်စွာ ပြီးဆုံးပြီ · တောရဲ့နှလုံးသားကို
 ရရှိပြီ · ခရီးကြာချိန် · သေဆုံးအကြိမ်ရေ · ကျော်ဖြတ်ခဲ့သော စမ်းသပ်မှုများ ·
@@ -490,11 +503,11 @@ Main Menu. Burmese: အခန်း အောင်မြင်စွာ ပြ�
 
 | Event | Effect |
 |---|---|
-| Fall (gap, thorn, fragile collapse, enemy, boulder) | Input cleared; hero restored **stationary** at last activated shrine (or entrance spawn (80,420)); camera relocates under the fall fade (0.9 s cinematic; skipped at ≠1× speed or reduced motion). Steps, furthest-x, gap credits, shrine activations, finished Tay visits, bolt unlock and journey/death counters **survive**. Hazards reset fully: enemies to spawn (HP/pos/state), fragile ledges `STABLE`, boulders `WAITING`, bolt shots/cooldown cleared (unlock kept) |
+| Fall (gap, thorn, fragile collapse, enemy, boulder) | Input cleared; hero restored **stationary** at last activated shrine (or entrance spawn (80,420)); camera relocates under a veil — gap falls use the 0.9 s fall cinematic, contact falls (thorn/enemy/boulder) hold for the profile stop (0.07–0.09 s) + 0.105 s then play the 1.0 s lose clip under a 0.2 s veil; presentations are skipped at playback speed ≠1×, gap retries are immediate under reduced motion, and reduced-motion contact falls keep only a 0.15 s cue. Steps, furthest-x, gap credits, shrine activations, finished Tay visits, bolt unlock and journey/death counters **survive**. Hazards reset fully: enemies to spawn (HP/pos/state), fragile ledges `STABLE`, boulders `WAITING`, bolt shots/cooldown cleared (unlock kept) |
 | Full restart (R / pause / result dialog) | Whole run rebuilt: `play(false)` — chapter intro + opening Tay meeting replay, shrines inactive, bolt **re-locked**, counters zeroed |
 | Checkpoint retry | Same scene/run: no intro, no Tay replay for finished visits |
-| Saved flags (`user://settings.cfg`) | `opening_seen` (opening finished/skipped), `game/relic_forest_heart` (once, at acquisition), `game/chapter_1_complete` (at discovery finish). Replay preserves both relic/chapter flags. No checkpoint file is written |
-| Debug jumps | `OS.is_debug_build()` only; sessions excluded from campaign writes (§11) |
+| Saved flags (`user://settings.cfg`) | `opening_seen` (opening finished/skipped), `game/relic_forest_heart` (once, at 80% of the acquisition flight or on any discovery finish/skip), `game/chapter_1_complete` (at discovery finish). Replay preserves both relic/chapter flags. No checkpoint file is written |
+| Debug jumps | `OS.is_debug_build()` only; debug and AI sessions are excluded from campaign writes in `main.gd` |
 
 ## 8. Arcane Bolt (combat)
 
@@ -503,8 +516,11 @@ combat-v1 bridge); kept across checkpoint retries. `arcane_bolt.gd`:
 
 - Activation captures facing; Human Play releases after **9 ticks** (frame 4 at 20 fps). Combat-v1 retains 12 ticks at 16 fps. In both profiles,
   one horizontal bolt releases from **feet − (0, 46)**.
-- Travel **7.5 px/tick (450 px/s)**, max range **410 px**; initial
-  sweep includes the 40 px to the staff tip so point-blank shots hit.
+- Travel **7.5 px/tick (450 px/s)**; `RANGE` caps post-sweep travel at
+  **410 px**. The initial 40 px sweep to the staff tip is not added to
+  `distance`, so the endpoint can reach **450 px from the origin**
+  (410 beyond the staff-tip muzzle) before grown hitboxes — point-blank
+  shots therefore cannot skip a target.
 - Cooldown **36 ticks** from activation (Human Play queues one press in the last six ticks. Combat-v1 discards early requests. The touch pad ring shows cooldown fraction).
 - Damage **1 HP/hit**, stopped by terrain (12 px grown) and enemies
   (16 px grown); hit consumes the bolt. **Spirit 2 HP, Naga 3 HP.**
@@ -595,8 +611,9 @@ four flat platforms at y=420: `[0,280]`, `[345,650]`, `[715,1050]`,
 `[1125,1550]` — gaps **65** (280–345), **65** (650–715), **75**
 (1050–1125). No hazards, enemies, shrines, dialogue or bolt. Watch AI
 stops on goal/fall/step **1200**; the observation is the 8-feature
-contract (`x/world, gapDistance/300, gapWidth/100, height/220, vx/180,
-vy/450, grounded, goalDistance/world`) — it cannot represent story
+contract (`x/world, clamp(gapDistance/300, −1, 1), gapWidth/100,
+clamp(height/220, −1, 1), vx/180, clamp(vy/450, −1, 1), grounded,
+max(0, goal−x)/world`) — it cannot represent story
 terrain heights above/below 420, fragile support, or patrols, which is
 why story play is never fed to classic policies.
 
@@ -605,7 +622,7 @@ why story play is never fed to classic policies.
 1. **Opening cinematic** (4 shots, 26 s, skippable) → save `opening_seen`.
 2. **Chapter intro card** (4.2 s) with hero walk-in to spawn (80, 420).
 3. **Tay Yi meeting** on P01 → dialogue stage 0 → **Arcane Bolt unlocked**.
-4. Practise movement and casting, then hold Jump across the two entrance gaps to the arch.
+4. Practise movement and casting, then press Jump at each entrance lip and hold it through each ascent to the arch (release after landing so the next press is fresh).
 5. Courage introduces thorns, a low Spirit and a Naga separately before Shrine 1.
 6. Trust teaches walking under Spirits and crossing fragile ground separately, then combines them. Take the high or low route on P11 to Shrine 2.
 7. Determination introduces a lone rock, then alternates combat and timed exits. Cross the final 128 px gap to Shrine 3.
@@ -644,3 +661,12 @@ After moving platforms or timings, verify the route with
 - **Thorn visual vs collision:** sprites render ≈60/94 px wide and
   ~32 px tall, but collision crowns are inset (34×27 / 64×26) plus a
   low fringe — the effective lethal footprint is smaller than the art.
+- **Unused locale entries:** `locales.gd` still carries “Press any key
+  or tap to skip” and combined “Forest · Acquired” / “River · Locked” /
+  “Mountain · Locked” strings, but no code displays them (the intro
+  hint is “Skip Story”; panel slots are plain names, §6.5).
+- **Presentation-only atmosphere:** `forest_atmosphere.gd`, ambience
+  shaders and parallax joins add fireflies, butterflies, mist and
+  waterfall presentation anchored to existing props/shrines. They do
+  not change platforms, hazards, patrols, triggers or simulation;
+  §9 terrain construction is unchanged.
