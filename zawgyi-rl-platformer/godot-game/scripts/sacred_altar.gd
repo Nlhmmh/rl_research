@@ -3,19 +3,17 @@ extends Node2D
 const Fx = preload("res://scripts/fx_textures.gd")
 const Bird = preload("res://scenes/songbird.tscn")
 const Songbird = preload("res://scripts/songbird.gd")
-@export var artwork: Texture2D = preload("res://assets/props/forest/altar-forest-heart.png")
+const Terrain = preload("res://scripts/terrain/terrain_renderer.gd")
 @export var sheet: Texture2D = preload("res://assets/relics/heart-of-forest/heart-of-forest-float.png")
 @export var frames := 8
 @export var gold := Color("ffda75")
 @export var emerald := Color("52ffc2")
-# Local world units from the foundation, left to right in trial order.
-@export var seals := PackedVector2Array([Vector2(-21, -39), Vector2(0, -39), Vector2(21, -39)])
-# Artwork recess (624, 240) relative to the visible foundation at y=751.
-@export var socket := Vector2(0, -92)
-@export var spawn_height := 0.0
-@export var summit := Vector2(0, -150)
-const ART_SCALE := 0.12
-const RATIO := ART_SCALE / 0.18
+# Source pixels in the integrated platform, in trial order.
+const SEALS := [Vector2(700, 223), Vector2(739, 223), Vector2(778, 223)]
+
+func local_point(pixel: Vector2) -> Vector2:
+	return (pixel - Terrain.ALTAR_AXIS) * Terrain.SANCTUARY_SCALE
+
 var seal_points: Array[Marker2D] = []
 var recess: Marker2D
 var peak: Marker2D
@@ -39,14 +37,13 @@ func marker(id: String, at: Vector2) -> Marker2D:
 	return point
 
 func _ready() -> void:
-	for i in seals.size():
-		seal_points.append(marker("Seal%d" % i, seals[i] * RATIO + Vector2.DOWN * 2))
-	recess = marker("Socket", socket * RATIO + Vector2.DOWN * 2)
-	peak = marker("Float", summit * RATIO)
+	for i in SEALS.size():
+		seal_points.append(marker("Seal%d" % i, local_point(SEALS[i])))
+	recess = marker("Socket", local_point(Vector2(739, 130)))
+	peak = marker("Float", recess.position + Vector2.UP * 80)
 	bird = Bird.instantiate()
 	add_child(bird)
-	bird.scale *= 0.88
-	bird.position = marker("Perch", Vector2(276, -582) * ART_SCALE + Vector2.DOWN * 2).position
+	bird.position = marker("Perch", local_point(Vector2(835, 150))).position
 	bird.flip_h = true
 	bird.pose(&"idle")
 	add_child(held)
@@ -82,11 +79,11 @@ func rise(value: float) -> void:
 	heart.show()
 	heart.self_modulate = Color.WHITE.lerp(Color(1.08, 1.19, 1.11), value)
 	heart.modulate.a = smoothstep(0, 0.45, value)
-	heart.position = (recess.position + Vector2.UP * spawn_height).lerp(peak.position, smoothstep(0, 0.72, value))
+	heart.position = recess.position.lerp(peak.position, smoothstep(0, 0.72, value))
 	queue_redraw()
 
 func path(t: float) -> Vector2:
-	return peak.position.lerp(target, t) + Vector2.UP * sin(PI * t) * (6 if reduced else 38)
+	return peak.position.lerp(target, t) + Vector2.UP * sin(PI * t) * (6 if reduced else 30)
 
 func acquire(value: float) -> void:
 	flight = value
@@ -117,22 +114,17 @@ func _burst(at: Vector2, t: float, radius: float) -> void:
 		draw_circle(at + ray * radius * t, 1.3, Color(gold if i % 2 else emerald, 1 - t))
 
 func _draw() -> void:
-	draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.13))
-	_halo(Vector2.ZERO, 76, Color("07150f"), 0.92)
-	draw_set_transform(Vector2.ZERO)
-	_halo(peak.position, 145, gold, 0.22 + 0.04 * sin(clock))
-	# Source alpha baseline y=751, centre x=624.
-	draw_texture_rect(artwork, Rect2(Vector2(-624, -751) * ART_SCALE + Vector2.DOWN * 2, artwork.get_size() * ART_SCALE), false)
+	_halo(peak.position, 100, gold, 0.22 + 0.04 * sin(clock))
 	if not reduced:
 		for i in mote_count:
-			var y := fmod(clock * 12 + i * 47, 145)
-			draw_circle(Vector2(sin(i * 14.3 + clock * 0.35) * 65, -y), 0.95, Color(gold, 0.74 * sin(PI * y / 145)))
-	for i in seals.size():
+			var y := fmod(clock * 12 + i * 47, -peak.position.y)
+			draw_circle(Vector2(sin(i * 14.3 + clock * 0.35) * 66, -y), 0.95, Color(gold, 0.74 * sin(PI * y / -peak.position.y)))
+	for i in SEALS.size():
 		var t := clampf(light - i, 0, 1)
 		var point := seal_points[i].position
-		_halo(point, 16, gold, smoothstep(0, 0.68, t) * 0.92)
-		draw_arc(point, 7.4 * RATIO, 0, TAU, 24, Color(gold, t), 0.85, true)
-		_burst(point, t, 16)
+		_halo(point, 12, gold, smoothstep(0, 0.68, t) * 0.92)
+		draw_arc(point, 15 * Terrain.SANCTUARY_SCALE, 0, TAU, 24, Color(gold, t), 0.85, true)
+		_burst(point, t, 12)
 		if t > 0 and t < 1 and not reduced:
 			for j in 8:
 				var k := clampf(t * 1.55 - 0.25 - j * 0.04, 0, 1)

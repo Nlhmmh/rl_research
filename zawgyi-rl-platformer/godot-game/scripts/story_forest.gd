@@ -30,8 +30,7 @@ const PROPS := [
 	[16, 590, CAPS, 30, false], [16, 837, LAMP, 65, true],
 	[16, 1290, RUINS, 112, false], [16, 1490, LAMP, 81, true],
 	[16, 1675, ARCH, 204, true], [16, 1930, RUINS, 149, true],
-	[16, 2470, LAMP, 94, false], [16, 2700, ARCH, 227, false],
-	[16, 2855, LAMP, 73, true], [16, 3480, RUINS, 102, false],
+	[16, 2470, LAMP, 94, false],
 ]
 const SHRINE_PLATFORMS := [6, 11, 16]
 var shrines: Array[Node2D] = []
@@ -54,19 +53,6 @@ func build(layout: Sim) -> void:
 			prop.illuminate(height * 0.5, Color("63ffe1"), 26, 3)
 		elif art == ARCH or art == RUINS:
 			prop.illuminate(26, Color("ffdf93", 0.3), 66, 6)
-	var grass := preload("res://assets/terrain/grass-flowers.png")
-	var moss := preload("res://assets/terrain/moss-garden.png")
-	var fern := preload("res://assets/terrain/fern-fronds.png")
-	for bed: Array in [[420, grass, 22], [683, fern, 30], [1272, grass, 17],
-			[1630, moss, 16], [1875, fern, 24], [2490, moss, 15], [2610, grass, 20], [3075, fern, 32],
-			[3271, moss, 11], [3366, grass, 16], [3388, fern, 24]]:
-		var tuft := Sprite2D.new()
-		tuft.texture = bed[1]
-		tuft.scale = Vector2.ONE * float(bed[2]) / tuft.texture.get_height()
-		tuft.position = Vector2(layout.ground[16][0] + bed[0], layout.surface(16) + 3 - bed[2] * 0.5)
-		tuft.flip_h = bed[0] % 2 == 0
-		tuft.z_index = 2
-		add_child(tuft)
 	for i in SHRINE_PLATFORMS:
 		var shrine := Shrine.instantiate() as Node2D
 		shrine.position = Vector2(layout.ground[i][0] + 180, layout.surface(i))
@@ -117,6 +103,5 @@ func advance(env: Sim) -> bool:
 
 
 func apply_quality(tier: int, reduced: bool) -> void:
-	for prop in get_children():
-		if prop is Prop:
-			prop.apply_quality(tier, reduced)
+	for prop: Prop in get_children():
+		prop.apply_quality(tier, reduced)

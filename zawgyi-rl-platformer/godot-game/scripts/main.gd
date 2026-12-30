@@ -5,7 +5,8 @@ signal relic_discovery_finished(id: String)
 const RelicUI = preload("res://scripts/relic_acquisition.gd")
 var deaths := 0
 var chapter_done := false
-enum DebugStart { SHRINE_1, SHRINE_2, SHRINE_3, COURAGE, TRUST, DETERMINATION, SANCTUARY, TAY, GUARDIAN, RELIC, RESULT }
+var ending_requested := false
+enum DebugStart { SHRINE_1, SHRINE_2, SHRINE_3, COURAGE, TRUST, DETERMINATION, SANCTUARY, TAY, GUARDIAN, RELIC, RESULT, ENDING }
 var debug_run := false
 var journey_ticks := 0
 const Discovery = preload("res://scripts/relic_discovery.gd")
@@ -172,7 +173,7 @@ func _audio() -> void:
 	$Music.stream_paused = (
 		suspended
 		or not settings.get_value("game", "music", true)
-		or (forest != null and not running)
+		or (forest != null and not running and not story)
 	)
 	if forest:
 		for name_id in FOREST_AUDIO:
@@ -400,7 +401,7 @@ func _debug_menu() -> void:
 	screen.label(body, "Test Specific Events", 16, Fantasy.GOLD)
 	var grid := GridContainer.new()
 	body.add_child(grid)
-	var events := ["Tay Yi Dialogue", "Guardian Encounter", "Relic Discovery", "Chapter Completion"]
+	var events := ["Tay Yi Dialogue", "Guardian Encounter", "Relic Discovery", "Chapter Completion", "Replay Ending Cinematic"]
 	for i in events.size():
 		var event := screen.button(grid, events[i], play.bind(false, i + DebugStart.TAY))
 		event.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -414,7 +415,7 @@ func _debug_menu() -> void:
 
 
 func play(ai: bool, checkpoint := -1) -> void:
-	if checkpoint != -1 and (not OS.is_debug_build() or ai or checkpoint < 0 or checkpoint > DebugStart.RESULT):
+	if checkpoint != -1 and (not OS.is_debug_build() or ai or checkpoint < 0 or checkpoint > DebugStart.ENDING):
 		return
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
 	_clear_screen()
@@ -423,6 +424,7 @@ func play(ai: bool, checkpoint := -1) -> void:
 	journey_ticks = 0
 	deaths = 0
 	chapter_done = false
+	ending_requested = checkpoint == DebugStart.ENDING
 	env = Sim.new(Sim.CLASSIC if ai else Sim.STORY)
 	forest = Forest.instantiate()
 	forest.layout = env
@@ -715,7 +717,7 @@ func _reset_episode(start: bool, checkpoint := -1) -> void:
 	_reset_pads()
 	env.reset()
 	var chapter_start := start and DisplayServer.get_name() != "headless"
-	var want_intro := chapter_start and not screen.reduced and not debug_run
+	var want_intro := chapter_start and not watching and not screen.reduced and not debug_run
 	trials_enabled = chapter_start and not watching
 	visits_finished = 0
 	encounter_pending = trials_enabled and not debug_run
@@ -724,7 +726,7 @@ func _reset_episode(start: bool, checkpoint := -1) -> void:
 			forest.checkpoints.prepare_checkpoint(env, checkpoint)
 			visits_finished = checkpoint + 2
 		else:
-			var section := checkpoint - DebugStart.COURAGE
+			var section := mini(checkpoint, DebugStart.RESULT) - DebugStart.COURAGE
 			forest.checkpoints.prepare_section(env, section)
 			visits_finished = [1, 2, 3, 5, 4, 5, 5, 5][section]
 		_input_hold = not _inputs_released()
@@ -769,7 +771,7 @@ func _start_debug_visit(checkpoint: int) -> void:
 		forest.guardian.actor.play(&"idle")
 		forest.guardian.actor.modulate = Color.WHITE
 	_dispatch_story()
-	if checkpoint == DebugStart.RESULT:
+	if checkpoint >= DebugStart.RESULT:
 		forest.discovery.skip()
 
 
@@ -1476,6 +1478,7 @@ func _continue_relic() -> void:
 	if not suspended and encounter is Discovery and encounter.awaiting_continue:
 		_dismiss(false)
 		hud.hide()
+		ending_requested = true
 		encounter.wisdom()
 
 func _finish_discovery() -> void:
@@ -1485,15 +1488,42 @@ func _finish_discovery() -> void:
 	encounter = null
 	running = false
 	chapter_done = true
-	if _music_dipped:
-		_restore_music(false)
-	_audio()
 	if not debug_run and not watching and trials_enabled and not settings.get_value("game", "chapter_1_complete", false):
 		_save("chapter_1_complete", true)
-	# Future ending cinematic can defer _chapter_result until its completion.
 	relic_discovery_finished.emit(altar.relic_id)
 	if is_instance_valid(forest) and forest.discovery == altar:
-		_chapter_result(altar)
+		if ending_requested and not watching and DisplayServer.get_name() != "headless":
+			_begin_ending(altar)
+		else:
+			_restore_music(false)
+			_audio()
+			_chapter_result(altar)
+
+func _begin_ending(altar: Discovery) -> void:
+	# Keep the run intact underneath the player's safe-area controls.
+	var overlay := Fantasy.new()
+	overlay.reduced = screen.reduced
+	$UI.add_child(overlay)
+	story = preload("res://scripts/story_player.gd").new()
+	story.start(overlay, preload("res://scripts/ending_story.gd").SHOTS, settings.get_value("game", "effects", 1.0))
+	story.closing.connect(_fade_ending_music, CONNECT_ONE_SHOT)
+	story.finished.connect(_ending_finished.bind(overlay, altar), CONNECT_ONE_SHOT)
+	_audio()
+	_dip_music()
+
+func _fade_ending_music() -> void:
+	if music_fade and music_fade.is_valid():
+		music_fade.kill()
+	music_fade = story.create_tween()
+	music_fade.tween_property($Music, "volume_db", -80.0, story.EXIT_TIME)
+
+func _ending_finished(overlay: Fantasy, altar: Discovery) -> void:
+	story.reveal($UI)
+	story = null
+	overlay.queue_free()
+	_restore_music(false)
+	_audio()
+	_chapter_result(altar)
 
 func _chapter_result(altar: Discovery) -> void:
 	var body := _dialog("ChapterResult", 456, Color("082820fa"))

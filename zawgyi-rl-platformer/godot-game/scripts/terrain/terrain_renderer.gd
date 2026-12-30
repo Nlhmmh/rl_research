@@ -59,6 +59,19 @@ const PLATFORMS := [
 
 const STORY_ART := [0, 2, 3, 1, 0, 2, 3, 1, 2, 0, 1, 3, 2, 1, 0, 2, 3]
 
+const SANCTUARY := preload("res://assets/platforms/forest/platform-sacred-sanctuary.png")
+# Both paintings share platform 04's grass line and left cliff. Cut
+# through solid terrain and meet the mirrored approach at the same column.
+const SANCTUARY_SCALE := 0.42
+const JOIN_X := 145.0
+const RIGHT_X := 1267.0
+const WALK_Y := 171.0
+const ALTAR_AXIS := Vector2(739, WALK_Y)
+
+static func altar_anchor(layout: Sim) -> Vector2:
+	return Vector2(layout.world_width - (RIGHT_X - ALTAR_AXIS.x) * SANCTUARY_SCALE,
+		layout.surface(16))
+
 var _debug := false
 var _anchors: Array = []  # per-segment dictionaries kept for debug drawing
 
@@ -97,9 +110,11 @@ static func build(parent_platforms: Node, _parent_decor: Node, layout: Sim = Sim
 		holder.add_child(sprite)
 		if path:
 			var cursor := x0 + 720
-			for variant: int in [0, 1, 2, 3, 0]:
+			var width := (RIGHT_X - JOIN_X) * SANCTUARY_SCALE
+			var join_x := x1 - width
+			var span := (join_x - width + 46.0 - cursor) / 4.0
+			for variant: int in [0, 1, 2, 0]:
 				var piece: Dictionary = PLATFORMS[variant]
-				var span := (x1 - x0 - 720) / 5.0
 				var ratio: float = (span + 46) / (piece.surface_right_px - piece.surface_left_px)
 				var next := Sprite2D.new()
 				next.texture = piece.texture
@@ -110,6 +125,21 @@ static func build(parent_platforms: Node, _parent_decor: Node, layout: Sim = Sim
 				next.texture_filter = sprite.texture_filter
 				holder.add_child(next)
 				cursor += span
+			var seam := Vector2(join_x, surface_level - WALK_Y * SANCTUARY_SCALE)
+			for mirrored in [true, false]:
+				var section := Sprite2D.new()
+				section.name = "Approach" if mirrored else "SacredSanctuary"
+				section.texture = PLATFORMS[3].texture if mirrored else SANCTUARY
+				section.region_enabled = true
+				section.region_rect = Rect2(JOIN_X, 0, RIGHT_X - JOIN_X, section.texture.get_height())
+				section.centered = false
+				section.flip_h = mirrored
+				section.position = seam - holder.position
+				if mirrored:
+					section.position.x -= width
+				section.scale = Vector2.ONE * SANCTUARY_SCALE
+				section.texture_filter = sprite.texture_filter
+				holder.add_child(section)
 		parent_platforms.add_child(holder)
 		t._anchors.append({
 			"index": i, "x0": x0, "x1": x1, "y": surface_level,

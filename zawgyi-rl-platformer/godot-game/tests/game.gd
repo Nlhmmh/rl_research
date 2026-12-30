@@ -513,7 +513,7 @@ func check_discovery(game: Node, skip: bool) -> void:
 	assert(not game.forest.hero.sprite_frames.has_animation(&"win"))
 	var altar := preload("res://scripts/relic_discovery.gd").new()
 	game.forest.discovery = altar
-	altar.position = Vector2(game.env.goal + 40, 405)
+	altar.position = TerrainRenderer.altar_anchor(game.env)
 	game.forest.add_child(altar)
 	game.trials_enabled = true
 	game.visits_finished = game.Tay.VISITS.size()
@@ -535,7 +535,7 @@ func check_discovery(game: Node, skip: bool) -> void:
 		altar.sequence.custom_step(2.5)
 		assert(altar.light > 0 and altar.light < 1)
 		assert(game.forest.hero_fx.position == game.forest.hero.position)
-		assert(game.forest.hero.position.x + 27 < altar.position.x - 54)
+		assert(game.forest.hero.position.x + 27 < altar.position.x - 64)
 		for i in [1, 2]:
 			altar.sequence.custom_step(1)
 			assert(altar.light > i and altar.light < i + 1)
@@ -595,7 +595,7 @@ func check_discovery(game: Node, skip: bool) -> void:
 		assert(game.running and not game.chapter_done and game.deaths == 0)
 
 func check_debug_events(game: Node) -> void:
-	for index in 8:
+	for index in 9:
 		game._debug_menu()
 		if index == 0:
 			await process_frame
@@ -623,9 +623,32 @@ func check_debug_events(game: Node) -> void:
 			assert(game.encounter == game.forest.discovery)
 			game._physics_process(0)
 			assert(game.env.steps == 0 and game.journey_ticks == 1)
-			if index == 7:
+			if index >= 7:
 				game.encounter.dialogue.transition.custom_step(1)
 				assert(game.chapter_done and game.dialog_name == "ChapterResult")
+				assert(game.ending_requested == (index == 8))
+				if index == 8:
+					# Explicitly exercise playback despite the headless bypass.
+					for skip in [false, true]:
+						game._dismiss(false)
+						game._begin_ending(game.forest.discovery)
+						var player: Control = game.story
+						if skip:
+							player.skip.pressed.emit()
+						else:
+							for i in 3:
+								assert(player.index == i and player.current != null)
+								if i == 2:
+									player.elapsed = 5.5
+									player._process(0)
+									assert(player.title.modulate.a == 1)
+								player.elapsed = [5.0, 6.0, 7.0][i]
+								player._process(0)
+						game._physics_process(0)
+						for frame in 5:
+							player._process(0.1)
+						assert(not game.story and game.dialog_name == "ChapterResult")
+						assert(game.env.steps == 0 and game.journey_ticks == 1)
 				assert(not game.settings.has_section_key("game", "chapter_1_complete"))
 				assert(not game.settings.has_section_key("game", "relic_forest_heart"))
 		game.menu()
@@ -643,7 +666,7 @@ func check_debug_checkpoints(game: Node) -> void:
 				break
 		assert(game.dialog_name == "Debug Tools")
 		var choices: Array[Node] = game.modal.find_children("*", "Button", true, false)
-		choices[9 + i].pressed.emit()
+		choices[10 + i].pressed.emit()
 		var checkpoints: Node = game.forest.checkpoints
 		var shrine: Node2D = checkpoints.shrines[i]
 		assert(game.debug_run and game.running and game.intro_done and not game.encounter)
@@ -679,7 +702,7 @@ func check_debug_checkpoints(game: Node) -> void:
 		assert(game.deaths == 1 and game.forest.hero.position == shrine.position)
 	var altar := preload("res://scripts/relic_discovery.gd").new()
 	game.forest.discovery = altar
-	altar.position = Vector2(game.env.goal + 40, 405)
+	altar.position = TerrainRenderer.altar_anchor(game.env)
 	game.forest.add_child(altar)
 	game.env.x = game.Sim.GUARDIAN_ENTRY
 	game._physics_process(0)

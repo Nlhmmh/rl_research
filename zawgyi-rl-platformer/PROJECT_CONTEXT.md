@@ -368,8 +368,8 @@ the guardian idle until a full restart. Headless play omits the scene.
 6 s to the Guardian trigger (9988) and 5 s to discovery (10888).
 Walking resumes after each encounter. Grounded entry into the clearing
 after permission automatically starts discovery. The simulation freezes
-while Zawgyi and his staff effects walk to (11078, 405) beside the altar
-at (11168, 405). The idle pose holds an independent emerald Heart because
+while Zawgyi and his staff effects walk to (11234.24, 405) beside the altar
+at (11346.24, 405). The idle pose holds an independent emerald Heart because
 the classic victory frames contain a red stone.
 
 Human HUD progress ends at the clearing trigger. The longer story layout
@@ -381,12 +381,15 @@ Story remains untimed and outside the deployed policy contract.
 The story result does not require reaching the simulator goal at x=11128.
 That condition remains available for deterministic route checks. Classic
 play retains its original goal, victory animation and result dialog.
-`_finish_discovery()` emits `relic_discovery_finished(id)` before
-`_chapter_result()`, where a future ending cinematic can be inserted.
+`_finish_discovery()` stops the journey clock, saves eligible completion
+and emits `relic_discovery_finished(id)`. After Tay Yi’s final dialogue,
+`_begin_ending()` uses the opening story player over the frozen run.
+Both natural playback and Skip Story lead to `_chapter_result()`.
 
-- `scripts/sacred_altar.gd` sets artwork, local seal centres, colours,
-  socket and reveal height. The altar baseline is source y=751 at 0.12×, embedded 2 px. Local Marker2D nodes anchor the three seals,
-  socket, float, perch, ceremony and camera framing.
+- `scripts/sacred_altar.gd` converts source pixels to local markers from
+  the terrain anchor (739, 171). Seals sit at x=700/739/778, y=223.
+  The Heart rises 80 world pixels from (739, 130). Tay Yi's foot pivot
+  sits at (835, 150). Effects and characters remain independent of the art.
   The 1493×640 sheet uses eight rounded cells, y=212–459, at 6 fps.
   Each frame keeps the original vertical movement.
 - `scripts/relic_discovery.gd` configures ID, localized keys, progression
@@ -398,13 +401,13 @@ play retains its original goal, victory animation and result dialog.
 - `scripts/relic_acquisition.gd` builds both panels inside the shared
   modal. The full viewport dims, the safe area limits the scrollable
   content and the action footer stays visible. Continue opens the five
-  localized lines in `awakening.gd`. Skip Story during discovery goes
+  localized lines in `awakening.gd`. Skip Story before Continue goes
   directly to completion. Reduced motion suppresses zoom, shake, floating,
   motes and haptic pulses.
 - Arrival or skip sets `game/relic_forest_heart` once in
   `user://settings.cfg`. Dialogue completion or skip sets
   `game/chapter_1_complete`. The result counts chapter ticks at 60 Hz across retries, including the
-  chapter intro, dialogue and discovery. Opening story, pause, suspension
+  chapter intro, dialogue and discovery. Opening and ending stories, pause, suspension
   and the stopped fall presentation are excluded. Respawns and activated
   shrines come from the run. Replay resets the run and preserves both flags. Chapter II
   has no navigation action yet.
@@ -758,6 +761,8 @@ Each destination creates a fresh story scene and initializes checkpoint
 credit, visits and safe feet before the camera snaps. Trial jumps include
 the introductory visit. Sanctuary starts 240 px before the Guardian trigger.
 Direct event tests reuse the dispatcher and discovery skip path.
+Replay Ending Cinematic uses the Chapter Completion starting point and
+plays the ending before showing the debug result.
 Debug results include preset trials and show only the current session’s
 time and deaths. Campaign flags are write-protected for these sessions.
 Main Menu, Restart and Replay Chapter leave the debug session.
@@ -771,9 +776,15 @@ Main Menu, Restart and Replay Chapter leave the debug session.
 P2 L19/R1069/Y147; P3 L10/R1120/Y120; P4 L7/R1267/Y171. Uniform scale =
 segment width / anchor span; holder at `(x0−L·s, surface(i)−Y·s)`, `z_index=2`,
 `TEXTURE_FILTER_LINEAR_WITH_MIPMAPS`. No tiles/foundations/edges underlay.
-The final story segment keeps its first 720 px and continues with five
-uniformly scaled platform sprites overlapping by 46 px at the same walk
-height. These visual joins add no collision boundaries or gap credits.
+The final story segment keeps its first 720 px and four approach sprites.
+A mirrored section of platform 04 meets
+`assets/platforms/forest/platform-sacred-sanctuary.png` at x=11096.76.
+Both use source columns [145, 1267) at 0.42× with grass y=171 at world
+y=405. The 1276×768 sanctuary has 97 transparent rows above the artwork.
+Its altar spans roughly y=98–294 (82 world pixels). The painted foreground
+paving projects below the grass line and has no separate collision.
+This artwork replacement preserves segment 17, encounter distances, HUD
+progress, rewards and RL observations. No policy migration or retraining is needed.
 Enable debug drawing with `ZAWGYI_TERRAIN_DEBUG=1`.
 `apply_quality()` is a deliberate no-op.
 
@@ -810,7 +821,13 @@ drives proximity audio.
 
 Each **Play Game** selection and **Settings → Replay Story** load
 `scripts/story_player.gd` and the Chapter I sequence in `scripts/opening_story.gd`.
-The four JPEGs in `assets/cinematics/chapter-01/` play for 6, 7, 7 and 6 seconds.
+The ending sequence in `scripts/ending_story.gd` uses the three JPEGs in
+`assets/cinematics/chapter-01/ending/` for 5, 6 and 7 seconds. The river
+shot fades in the localized Chapter II title. Reduced motion keeps the
+illustrations still. The forest loop dips during playback and fades out
+on exit. Watch AI and headless training bypass both stories.
+
+The four opening JPEGs in `assets/cinematics/chapter-01/` play for 6, 7, 7 and 6 seconds.
 The player holds the outgoing illustration only during a crossfade. Reduced
 motion keeps caption fades and cuts decorative motion. The menu music dips
 through the story and the discovery uses the existing sparkle effect.

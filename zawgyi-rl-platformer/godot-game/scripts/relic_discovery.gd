@@ -19,8 +19,8 @@ const Awakening = preload("res://scripts/awakening.gd")
 @export var pickup: AudioStream = preload("res://assets/audio/effects/zawgyi_stone_pickup.mp3")
 @export var reveal_seconds := 3.0
 @export var flight_seconds := 2.0
-@export var framing := Vector2(-38, -60)
-@export var standing := Vector2(-90, 0)
+@export var framing := Vector2(-42, -72)
+@export var standing := Vector2(-112, 0)
 var ceremony: Marker2D
 var focus: Marker2D
 var lines: Array[Dictionary] = Awakening.wisdom()
@@ -73,12 +73,12 @@ func start(forest: Node, screen: Fantasy, effects: float) -> void:
 
 	sequence.parallel().tween_property(camera, "position", focus.global_position, 2.0)
 	if not reduced:
-		sequence.parallel().tween_property(camera, "discovery_zoom", 1.12, 2.0)
+		sequence.parallel().tween_property(camera, "discovery_zoom", 1.04, 2.0)
 	sequence.tween_callback(hero.play.bind(&"idle"))
 	if gain > 0:
 		hum.volume_linear = gain * 0.13
 		hum.play()
-	for i in seals.size():
+	for i in SEALS.size():
 		sequence.tween_callback(_seal.bind(i))
 		sequence.tween_method(illuminate, float(i), float(i + 1), 1.0)
 	sequence.tween_callback(_reveal)

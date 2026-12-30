@@ -255,7 +255,7 @@ func fit(vp := Vector2.ZERO) -> void:
 func build_sanctuary() -> void:
 	build_guardian()
 	discovery = Discovery.new()
-	discovery.position = Vector2(layout.goal + 40, layout.surface(16))
+	discovery.position = TerrainRendererC.altar_anchor(layout)
 	discovery.z_index = 2
 	add_child(discovery)
 

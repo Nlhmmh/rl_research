@@ -87,14 +87,17 @@ export GODOT=godot  # When Godot 4.8 is on PATH
   conversation controls to advance or skip. A full restart resets the meeting.
 - **Heart of the Forest** starts automatically after you walk about five
   seconds beyond the Guardian. Press Continue, Enter or Space to hear Tay Yi’s last words.
-  Finish or skip the dialogue to complete Chapter I. Skip Story during
-  discovery awards the Heart and goes straight to chapter completion.
+  Finishing or skipping her dialogue saves Chapter I and starts the
+  18-second ending. Use Skip Story or Esc to go straight to the results.
+  Skipping discovery before Continue still awards the Heart and opens
+  the results directly.
   Replay Chapter starts a fresh run and keeps your saved relic.
   Chapter II is coming soon.
 - **Debug Tools** is available in debug builds from the main menu or pause.
   Jump to a trial, sanctuary, checkpoint or individual event. These runs
   show DEBUG and leave campaign flags untouched. Restart and Replay Chapter
-  start normal runs. Journey time includes dialogue and excludes pauses.
+  start normal runs. Choose **Replay Ending Cinematic** to preview the ending.
+  Journey time includes dialogue and excludes pauses and the ending.
 - **Watch AI** offers a random baseline and available JSON policies. Choose a
   policy and press Start. Cycle 1×, 2× and 4×. Details shows the episode,
   Decision shows the last input and values, and History shows recorded results.

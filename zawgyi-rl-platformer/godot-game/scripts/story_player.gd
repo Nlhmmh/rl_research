@@ -17,6 +17,7 @@ var current: Texture2D
 var previous: Texture2D
 var previous_time: float
 var caption: Label
+var title: Label
 var skip: Button
 var safe: Control
 var glow := GradientTexture2D.new()
@@ -52,6 +53,11 @@ func start(ui: Fantasy, sequence: Array, effects: float) -> void:
 		caption.add_theme_font_override("font", load("res://assets/fonts/Cormorant.ttf"))
 	caption.set_anchors_preset(PRESET_CENTER_BOTTOM)
 	caption.grow_vertical = GROW_DIRECTION_BEGIN
+	if shots.back().has("title"):
+		title = ui.label(safe, tr(shots.back().title), 30, Fantasy.GOLD, true)
+		title.add_theme_font_override("font", ui.display_font(30, 700))
+		title.add_theme_constant_override("outline_size", 4)
+		title.modulate.a = 0
 	safe.resized.connect(_layout)
 	_layout()
 	add_child(cue)
@@ -65,6 +71,12 @@ func _layout() -> void:
 	caption.size.x = width
 	caption.size.y = caption.get_minimum_size().y
 	caption.position = Vector2((safe.size.x - width) / 2, safe.size.y - 34 - caption.size.y)
+	if title:
+		var pts := clampi(int(width / 18), 18, 36)
+		title.add_theme_font_size_override("font_size", pts)
+		title.size.x = width
+		title.size.y = title.get_minimum_size().y
+		title.position = Vector2(caption.position.x, caption.position.y - title.size.y - 10)
 
 
 func _next() -> void:
@@ -156,6 +168,8 @@ func _process(delta: float) -> void:
 	if advance_time >= 0:
 		caption.modulate.a *= smoothstep(0, 0.22, advance_time - elapsed)
 		remaining = minf(remaining, (advance_time - elapsed) * 3)
+	if shot.has("title"):
+		title.modulate.a = smoothstep(3.4, 5.3, elapsed)
 	if cue.playing:
 		cue.volume_linear = gain * smoothstep(0, 0.18, elapsed) * smoothstep(0, 0.6, remaining)
 	if not reduced or elapsed <= shot.fade + dt:
