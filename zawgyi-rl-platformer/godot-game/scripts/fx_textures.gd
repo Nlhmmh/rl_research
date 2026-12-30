@@ -26,18 +26,9 @@ static func glow() -> Texture2D:
 	return _soft_disc(64, 0.0)
 
 static func spark() -> Texture2D:
-	# Small hard square reads well at pixel-art scale.
-	var key := "spark"
-	if _cache.has(key):
-		return _cache[key]
-	var img := Image.create(6, 6, false, Image.FORMAT_RGBA8)
-	for y in 6:
-		for x in 6:
-			var edge := x == 0 or y == 0 or x == 5 or y == 5
-			img.set_pixel(x, y, Color(1, 1, 1, 0.35 if edge else 1.0))
-	var tex := ImageTexture.create_from_image(img)
-	_cache[key] = tex
-	return tex
+	# Tiny soft disc (not a square): matches the painterly pixel art and
+	# stays unobtrusive at the small scales used for motes/sparkles.
+	return _soft_disc(12, 0.35)
 
 static func mist_puff() -> Texture2D:
 	# Wide, low, horizontally-soft blob: several overlapping radial stamps.

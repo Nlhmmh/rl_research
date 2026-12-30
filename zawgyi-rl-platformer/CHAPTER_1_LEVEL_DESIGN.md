@@ -1519,7 +1519,7 @@ locale and weight, with zero letter-spacing for Burmese.
 
 - **Top-left banner:** level emblem (44 px breathing diamond, `"01"` at
   15pt optically centred) + `LEVEL 01` kicker (11pt) + `Himavanta
-  Forest` (22pt) + 150 px ornamental divider (reveal 0.55 s after
+  Forest` (16pt, reduced from 19pt) + 150 px ornamental divider (reveal 0.55 s after
   0.08 s delay, shimmer 0.85 s) over a soft radial backdrop. The level
   name yields to the emblem when space is tight.
 - **Top-centre:** `JOURNEY PROGRESS` label + `JourneyTrack` (width
@@ -1528,8 +1528,13 @@ locale and weight, with zero letter-spacing for Burmese.
   percent label. Progress ends at x=10348 (§9.5). Tween 0.25 s; idle
   breathe/shimmer are static under reduced motion.
 - **Top-right:** Pause button; debug runs add a `DEBUG` tag.
-- **Field-guide hint panel** below the progress track (offset_top 76),
-  leaving the bottom corners free for touch pads. The HUD root ignores
+- **Field-guide hint panel:** compact floating hint (auto-sized to text,
+  max ~168 px content width, 7 px side / 4 px vertical padding, 4 px
+  radius, no shadow, translucent forest-green with thin golden edge).
+  Keyboard/controller: below the progress track with 14 px clearance.
+  Touch: directly above the relevant pad with a small golden pointer.
+  Entrance 230 ms fade + 4 px rise, exit 170 ms fade (golden confirmation
+  pulse on success); reduced motion is instant. The HUD root ignores
   the mouse so Pause and pads stay reachable.
 - Level-enter animation (fade + 8 px slide, 0.5 s) runs on Human entry,
   after the chapter intro, and on reduced-motion toggle in-game.
@@ -1572,9 +1577,17 @@ static under reduced motion); on web, portrait handling lives in
 ### 12.4 Contextual tutorials (`field_guide.gd`)
 
 The field guide reads human state after each step (only when trials are
-enabled, the bolt is unlocked and the run is not debug). Lessons retire
-only on success and survive respawns; only a full chapter restart
-resets them:
+enabled and the run is not debug/Watch AI/headless training; the bolt
+need not be unlocked — MOVE/JUMP/HEIGHT are taught *before* the Tay Yi
+unlock). Lessons retire only on success and survive respawns; only a
+full chapter restart (`_reset_episode`) resets them. Intended order:
+MOVE → JUMP → HEIGHT → Tay Yi visit 0 unlocks Arcane Bolt → UNLOCK
+reveal → CAST → SHRINE/LEDGE/ENEMY. Arcane Bolt cannot fire before
+that unlock (`arcane_bolt.gd` requires `unlocked`; debug/combat-bridge
+overrides preserved). Only one hint shows at a time; last-device
+switches are debounced ~0.3 s so hints do not flicker between
+touch/keyboard/controller copy. Touch pads get the breathing golden
+ring; it stops on successful input (confirmation pulse):
 
 | Lesson | Retires when |
 |---|---|
@@ -1588,8 +1601,13 @@ resets them:
 | UNLOCK | transient reveal after Tay 0 (above) |
 
 The guide highlights the relevant touch pad / shows the matching key
-hint for the latest input device; trial banners take priority and
-suppress display. This is the *only* in-game teaching for enemies and
+hint for the last active input device (Touch: "Tap to cast"; Keyboard:
+"Press F to cast"; Controller: the mapped button label, e.g. X/Square);
+trial banners take priority and suppress display. Particle feedback
+(`hero_fx.gd`, `forest_ambience.gd`, `fx_textures.gd`): run/landing dust
+uses small soft earth-toned discs with damping and gradual fade (no
+square sprites — `spark()` is now a soft disc); magic events use tiny
+golden/emerald sparkles; counts and scales are reduced vs. before. This is the *only* in-game teaching for enemies and
 fragile ground, so its coverage gaps (e.g. only patrol #1 for ENEMY)
 are design-relevant (§17).
 

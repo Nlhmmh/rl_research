@@ -7,7 +7,7 @@ extends Node2D
 const Fx = preload("res://scripts/fx_config.gd")
 const Tx = preload("res://scripts/fx_textures.gd")
 
-const DUST := Color("b69870b0")
+const DUST := Color("a8895f66")
 const MAGIC := Color("FFD98A")
 const SPIRIT := Color("89e6b8")
 
@@ -33,37 +33,45 @@ func _ready() -> void:
 	_staff_glow = Tx.glow_sprite(MAGIC, 26.0, 0.5)
 	_staff_glow.position = STAFF_TIP
 	add_child(_staff_glow)
-	_run_dust = _make("RunDust", DUST, 7, 0.45)
+	_run_dust = _make("RunDust", DUST, 5, 0.55)
 	_run_dust.direction = Vector2(-1, -0.25)
 	_run_dust.spread = 35.0
 	_run_dust.gravity = Vector2(0, 60)
 	_run_dust.initial_velocity_min = 14.0
 	_run_dust.initial_velocity_max = 30.0
-	_run_dust.scale_amount_min = 0.07
-	_run_dust.scale_amount_max = 0.14
+	_run_dust.scale_amount_min = 0.04
+	_run_dust.scale_amount_max = 0.09
+	_run_dust.damping_min = 18.0
+	_run_dust.damping_max = 42.0
+	_run_dust.angular_velocity_min = -12.0
+	_run_dust.angular_velocity_max = 12.0
 	_run_dust.texture = Tx.glow()
 	_run_dust.emitting = false
 	add_child(_run_dust)
-	_burst = _make("Burst", DUST, 9, 0.5)
+	_burst = _make("Burst", DUST, 6, 0.55)
 	_burst.direction = Vector2(0, -1)
 	_burst.spread = 72.0
 	_burst.gravity = Vector2(0, 160)
 	_burst.initial_velocity_min = 30.0
 	_burst.initial_velocity_max = 70.0
-	_burst.scale_amount_min = 0.09
-	_burst.scale_amount_max = 0.17
+	_burst.scale_amount_min = 0.05
+	_burst.scale_amount_max = 0.11
+	_burst.damping_min = 22.0
+	_burst.damping_max = 48.0
 	_burst.texture = Tx.glow()
 	_burst.one_shot = true
 	_burst.emitting = false
 	add_child(_burst)
-	_magic_burst = _make("MagicBurst", MAGIC, 8, 0.7)
+	_magic_burst = _make("MagicBurst", MAGIC, 6, 0.7)
 	_magic_burst.direction = Vector2(0, -1)
 	_magic_burst.spread = 180.0
 	_magic_burst.gravity = Vector2(0, -30)
 	_magic_burst.initial_velocity_min = 25.0
 	_magic_burst.initial_velocity_max = 80.0
-	_magic_burst.scale_amount_min = 0.05
-	_magic_burst.scale_amount_max = 0.1
+	_magic_burst.scale_amount_min = 0.03
+	_magic_burst.scale_amount_max = 0.07
+	_magic_burst.damping_min = 10.0
+	_magic_burst.damping_max = 26.0
 	_magic_burst.texture = Tx.glow()
 	_magic_burst.one_shot = true
 	_magic_burst.emitting = false
@@ -74,23 +82,23 @@ func _ready() -> void:
 	_trail.gravity = Vector2.ZERO
 	_trail.initial_velocity_min = 8.0
 	_trail.initial_velocity_max = 18.0
-	_trail.scale_amount_min = 0.04
-	_trail.scale_amount_max = 0.08
+	_trail.scale_amount_min = 0.025
+	_trail.scale_amount_max = 0.055
 	_trail.texture = Tx.glow()
 	_trail.emitting = false
 	add_child(_trail)
-	_sparks = _make("StaffSparks", SPIRIT, 4, 1.1)
+	_sparks = _make("StaffSparks", SPIRIT, 3, 1.1)
 	_sparks.position = STAFF_TIP
 	_sparks.direction = Vector2(0, -1)
 	_sparks.spread = 180.0
 	_sparks.gravity = Vector2(0, -12)
 	_sparks.initial_velocity_min = 6.0
 	_sparks.initial_velocity_max = 16.0
-	_sparks.scale_amount_min = 0.04
-	_sparks.scale_amount_max = 0.09
+	_sparks.scale_amount_min = 0.025
+	_sparks.scale_amount_max = 0.06
 	_sparks.texture = Tx.glow()
 	add_child(_sparks)
-	_ring = Tx.glow_sprite(Color("FFD98A"), 90.0, 0.0)
+	_ring = Tx.glow_sprite(Color("FFD98A"), 64.0, 0.0)
 	_ring.position = Vector2(0, -18)
 	add_child(_ring)
 	apply_quality(tier, reduced)
@@ -107,7 +115,7 @@ func _make(e_name: String, tint: Color, amount: int, lifetime: float) -> CPUPart
 func _ramp() -> Gradient:
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.25, 0.75, 1.0])
-	g.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.68), Color(1, 1, 1, 0.32), Color(1, 1, 1, 0.0)])
+	g.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.5), Color(1, 1, 1, 0.22), Color(1, 1, 1, 0.0)])
 	return g
 
 func apply_quality(new_tier: int, is_reduced: bool) -> void:
@@ -118,11 +126,11 @@ func apply_quality(new_tier: int, is_reduced: bool) -> void:
 	var budget := float(Fx.hero_particles(tier)) / 12.0
 	if is_reduced:
 		budget *= 0.4
-	_run_dust.amount = maxi(2, roundi(7.0 * budget))
-	_burst.amount = maxi(3, roundi(9.0 * budget))
-	_magic_burst.amount = maxi(3, roundi(8.0 * budget))
+	_run_dust.amount = maxi(2, roundi(5.0 * budget))
+	_burst.amount = maxi(3, roundi(6.0 * budget))
+	_magic_burst.amount = maxi(3, roundi(6.0 * budget))
 	_trail.amount = maxi(2, roundi(6.0 * budget))
-	_sparks.amount = maxi(1, roundi(4.0 * budget))
+	_sparks.amount = maxi(1, roundi(3.0 * budget))
 	_staff_glow.modulate.a = 0.5 * Fx.glow_alpha(tier) * (0.4 if is_reduced else 1.0)
 
 func stop_squash() -> void:

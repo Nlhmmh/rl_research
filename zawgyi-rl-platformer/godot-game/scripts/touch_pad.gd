@@ -169,7 +169,7 @@ func _spawn_activation() -> void:
 			"pos": c + dir * r * 0.72,
 			"vel": dir * randf_range(16.0, 34.0) + Vector2(0, -6.0),
 			"life": 0.0,
-			"max": randf_range(0.35, 0.55),
+			"max": randf_range(0.3, 0.45),
 		})
 
 
@@ -238,7 +238,7 @@ func _draw() -> void:
 		draw_arc(c, r + t * 20.0, 0, TAU, 72, Color(JUMP_GLOW, (1.0 - t) * 0.55), lerpf(1.75, 0.5, t), true)
 	for p: Dictionary in _particles:
 		var f := 1.0 - float(p["life"]) / float(p["max"])
-		draw_circle(p["pos"], 1.9, Color(PARTICLE, f * 0.9))
+		draw_circle(p["pos"], 1.3, Color(PARTICLE, f * 0.65))
 
 
 func _draw_glyph(c: Vector2, r: float, ink: Color) -> void:

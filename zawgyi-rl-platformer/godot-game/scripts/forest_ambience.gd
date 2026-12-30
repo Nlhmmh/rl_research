@@ -344,21 +344,21 @@ func apply_quality(new_tier: int, is_reduced: bool) -> void:
 	var mult := 0.35 if is_reduced else 1.0
 	if is_instance_valid(_fireflies):
 		_fireflies.amount = int(round(float(Fx.ambient_particles(tier)) * mult))
-		_fireflies.scale_amount_min = 0.6 * Fx.particle_scale(tier) * fx_zoom_inverse()
-		_fireflies.scale_amount_max = 1.6 * Fx.particle_scale(tier) * fx_zoom_inverse()
+		_fireflies.scale_amount_min = 0.18 * Fx.particle_scale(tier) * fx_zoom_inverse()
+		_fireflies.scale_amount_max = 0.45 * Fx.particle_scale(tier) * fx_zoom_inverse()
 	var low := get_node_or_null("FirefliesLow") as CPUParticles2D
 	if low:
 		low.amount = int(round(float(Fx.ambient_particles(tier)) * 0.7 * mult))
-		low.scale_amount_min = 0.5 * Fx.particle_scale(tier) * fx_zoom_inverse()
-		low.scale_amount_max = 1.2 * Fx.particle_scale(tier) * fx_zoom_inverse()
+		low.scale_amount_min = 0.15 * Fx.particle_scale(tier) * fx_zoom_inverse()
+		low.scale_amount_max = 0.35 * Fx.particle_scale(tier) * fx_zoom_inverse()
 	if _petals:
 		_petals.amount = int(round(float(Fx.petal_amount(tier)) * mult))
-		_petals.scale_amount_min = 0.8 * fx_zoom_inverse()
-		_petals.scale_amount_max = 1.5 * fx_zoom_inverse()
+		_petals.scale_amount_min = 0.45 * fx_zoom_inverse()
+		_petals.scale_amount_max = 0.85 * fx_zoom_inverse()
 	if _leaves:
 		_leaves.amount = int(round(float(Fx.petal_amount(tier)) * 0.6 * mult))
-		_leaves.scale_amount_min = 0.45 * fx_zoom_inverse()
-		_leaves.scale_amount_max = 0.95 * fx_zoom_inverse()
+		_leaves.scale_amount_min = 0.3 * fx_zoom_inverse()
+		_leaves.scale_amount_max = 0.65 * fx_zoom_inverse()
 	for i in _mist_bands.size():
 		(_mist_bands[i] as Node2D).visible = i < Fx.mist_layers(tier) or is_reduced and i == 0
 	for r in _rays:

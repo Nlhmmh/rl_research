@@ -455,7 +455,8 @@ func play(ai: bool, checkpoint := -1) -> void:
 		var level_col := screen.stack(banner, false, 3)
 		level_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var level_kicker := screen.hud_text(level_col, "LEVEL 01", 11, Fantasy.GOLD_ANTIQUE, true, HORIZONTAL_ALIGNMENT_LEFT)
-		var level_name := screen.hud_text(level_col, "Himavanta Forest", 19, Fantasy.IVORY_WARM, true, HORIZONTAL_ALIGNMENT_LEFT)
+		var level_name := screen.hud_text(level_col, "Himavanta Forest", 16, Fantasy.IVORY_WARM, true, HORIZONTAL_ALIGNMENT_LEFT)
+		level_name.add_theme_constant_override("line_spacing", 4 if TranslationServer.get_locale().begins_with("my") else 2)
 		for item: Label in [level_kicker, level_name]:
 			item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			item.size_flags_horizontal = Control.SIZE_FILL
