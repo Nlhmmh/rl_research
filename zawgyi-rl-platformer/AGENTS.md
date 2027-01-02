@@ -70,6 +70,20 @@ Paths here are relative to the game directory, `zawgyi-rl-platformer/`.
   Preserve failures, seeds, versions, budgets and configurations. Avoid
   unrequested dependencies, SDKs, signing secrets or export templates.
 
+## Chapter I terrain preview
+
+Keep `forest_story_expanded_v1` debug-only with explicit HUMAN_V2. Use
+`godot-game/scripts/expanded_layout.gd` for bank, raised top, save and arena
+coordinates. Preserve the original story indices, LOOKOUT and combat bridge.
+Keep artwork registration in `terrain/expanded_art.gd` under the scripts
+directory. Only the atlas defines collision. Keep the two bridge pieces and
+three corruption groups independently removable. Do not infer checkpoint
+activation, story progress or Guardian state from preview markers.
+
+Run `godot --headless --path godot-game --script tests/expanded.gd --quit-after 15`
+for route and preview changes, alongside the existing game checks. Require
+`Expanded routes and preview passed` and no script errors.
+
 ## Verification
 
 Run relevant commands from the game directory with Godot on PATH. If using

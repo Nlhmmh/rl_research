@@ -83,6 +83,12 @@ func _apply() -> void:
 	if viewport.y <= 0.0:
 		return
 	var center := _camera.get_screen_center_position()
+	if _camera.limit_top < 0:
+		# Keep the hanging fringe in the top margin and ferns at the bottom
+		# as world-space y moves far beyond the original artwork.
+		var half := viewport.y / (2 * _camera.zoom.y)
+		$"../FoliageFrame".scroll_offset.y = center.y - half - 264
+		$"../Foreground/Foreground".scroll_offset.y = center.y + half - Sim.HEIGHT + 20
 	var base := viewport.y / Sim.HEIGHT
 	# Expand can increase logical height on tablets. Remove that factor
 	# from the lens before blending it into the responsive sheet height.
@@ -90,6 +96,8 @@ func _apply() -> void:
 	for sheet in _sheets:
 		var rate := sheet.travel
 		var factor := maxf(viewport.x / sheet.width, base * lerpf(1.0, lens, rate.z))
+		if _camera.limit_top < 0:
+			factor = maxf(factor, base * (1.0 + 2.0 * 630.0 * rate.y / Sim.HEIGHT))
 		var margin := (sheet.width * factor - viewport.x) * 0.5
 		var dx := (center.x - Sim.WIDTH * 0.5) * rate.x * factor
 		var origin_x := -margin - clampf(dx, -margin, margin)
@@ -105,5 +113,5 @@ func _apply() -> void:
 		# Keep the lower canopy registered as the lens changes. The sky
 		# and peaks have no vertical travel or lens influence.
 		var extra_height := maxf(0.0, Sim.HEIGHT * factor - viewport.y)
-		var origin := Vector2(origin_x, clampf(dy - extra_height * 0.7, -extra_height, 0.0))
+		var origin := Vector2(origin_x, clampf(dy - extra_height * (0.5 if _camera.limit_top < 0 else 0.7), -extra_height, 0.0))
 		sheet.node.transform = Transform2D(0.0, Vector2(scale_x, factor), 0.0, origin) * sheet.original

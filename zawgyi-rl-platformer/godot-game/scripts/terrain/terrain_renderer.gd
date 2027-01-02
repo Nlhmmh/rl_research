@@ -87,9 +87,18 @@ static func build(parent_platforms: Node, _parent_decor: Node, layout: Sim = Sim
 	var t := TerrainRenderer.new()
 	t.name = "Terrain"
 	t._debug = OS.get_environment("ZAWGYI_TERRAIN_DEBUG") == "1"
+	if layout.level == Sim.EXPANDED:
+		var landmarks := preload("res://scripts/terrain/expanded_art.gd").new()
+		landmarks.name = "Landmarks"
+		parent_platforms.add_child(landmarks)
+		landmarks.build(TREE_ART)
 	for i in layout.ground.size():
 		var seg: Array = layout.ground[i]
-		var art: int = i if layout.level == Sim.CLASSIC else STORY_ART[i]
+		var art: int = i
+		if layout.level == Sim.EXPANDED:
+			art = seg[4] - 1
+		elif layout.level == Sim.STORY:
+			art = STORY_ART[i]
 		var meta: Dictionary = PLATFORMS[art]
 		var surface_level := layout.surface(i)
 		var tex: Texture2D = meta["texture"]
@@ -114,6 +123,24 @@ static func build(parent_platforms: Node, _parent_decor: Node, layout: Sim = Sim
 		sprite.scale = Vector2.ONE * uniform_scale
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		holder.add_child(sprite)
+		if layout.level == Sim.EXPANDED:
+			# The narrowest banks end only ~190 px below the grass. Continue
+			# their shaded inner cliffs behind the painted edge during deep falls.
+			var bottom := (tex.get_height() - surface_y) * uniform_scale
+			while surface_level + bottom < 900:
+				var base := Sprite2D.new()
+				base.texture = tex
+				base.centered = false
+				base.region_enabled = true
+				base.region_rect = Rect2(tex.get_width() * 0.14, surface_y + 100,
+					tex.get_width() * 0.72, tex.get_height() - surface_y - 100)
+				base.scale = sprite.scale
+				base.position = Vector2(base.region_rect.position.x * uniform_scale,
+					surface_y * uniform_scale + bottom - 32)
+				base.modulate = Color("536368")
+				base.z_index = -1
+				holder.add_child(base)
+				bottom += base.region_rect.size.y * uniform_scale - 32
 		if path:
 			var cursor := x0 + 720
 			var width := (RIGHT_X - JOIN_X) * SANCTUARY_SCALE

@@ -46,7 +46,8 @@ const FALLS := [Vector2(148, 378), Vector2(1290, 278)]
 func _ready() -> void:
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = 0xA17B + 77
-	var story: bool = get_parent().layout.level == Sim.STORY and DisplayServer.get_name() != "headless"
+	var story: bool = get_parent().layout.level == Sim.EXPANDED or (
+		get_parent().layout.level == Sim.STORY and DisplayServer.get_name() != "headless")
 	if not story:
 		_build_fireflies()
 	_build_petals()

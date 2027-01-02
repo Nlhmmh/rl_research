@@ -11,6 +11,8 @@ const SPAWN := 80.0
 const GOAL := 1470.0
 const GROUND := [[0, 280], [345, 650], [715, 1050], [1125, 1550]]
 const CLASSIC := "forest_classic"
+const Atlas = preload("res://scripts/expanded_layout.gd")
+const EXPANDED := Atlas.LEVEL
 const STORY := "forest_story"
 const SPEED := 180.0
 const FINAL_CHECKPOINT := 8008
@@ -114,8 +116,16 @@ func _human_motion(target: float, jump: bool) -> void:
 	jump_held = jump
 
 func _init(layout: String = CLASSIC, version: String = "") -> void:
-	assert(layout in [CLASSIC, STORY])
-	if layout == STORY:
+	assert(layout in [CLASSIC, STORY, EXPANDED])
+	if layout == EXPANDED:
+		assert(version == HUMAN_V2 and Atlas.validate())
+		level = EXPANDED
+		profile = HUMAN_V2
+		ground = Atlas.BANKS
+		world_width = ground.back()[1]
+		goal = Atlas.GOAL
+		timed = false
+	elif layout == STORY:
 		level = STORY
 		profile = version
 		ground = STORY_GROUND
@@ -127,12 +137,13 @@ func _init(layout: String = CLASSIC, version: String = "") -> void:
 
 
 func surface(index: int) -> float:
-	return ground[index][2] if level == STORY else FLOOR_Y
+	return ground[index][2] if level != CLASSIC else FLOOR_Y
 
 
 func reset(_seed: int = 0) -> void:
-	if hazards:
+	if level != CLASSIC:
 		clear_inputs()
+	if hazards:
 		hazards.reset()
 		hazards.bolt.unlocked = combat_bridge
 	x = SPAWN
@@ -151,9 +162,10 @@ func reset(_seed: int = 0) -> void:
 
 # Keep elapsed steps and reward high-water marks across human retries.
 func respawn(feet: Vector2) -> void:
-	assert(level == STORY and reason == "Fall")
+	assert(level != CLASSIC and reason == "Fall")
 	clear_inputs()
-	hazards.reset()
+	if hazards:
+		hazards.reset()
 	x = feet.x
 	y = feet.y
 	vx = 0
@@ -182,7 +194,7 @@ func step(action: int) -> void:
 		_human_motion(target, action >= 3)
 		if attack and hazards.bolt.unlocked and hazards.bolt.cooldown <= 6:
 			attack_buffer = 6
-		attack = attack_buffer > 0 and hazards.bolt.cooldown <= 1
+		attack = hazards != null and attack_buffer > 0 and hazards.bolt.cooldown <= 1
 		attack_buffer = 0 if attack else maxi(0, attack_buffer - 1)
 	else:
 		vx = target
@@ -191,7 +203,19 @@ func step(action: int) -> void:
 	y += vy * DT
 	hazard_hit = hazards != null and hazards.advance(Vector2(old_x, old_y), Vector2(x, y), DT, attack, SPEED * 2.5 * DT)
 	grounded = false
-	if (hazards and vy >= 0 and old_y <= LOOKOUT.position.y and y >= LOOKOUT.position.y
+	var main_landing := level != EXPANDED
+	if level == EXPANDED and vy >= 0:
+		# Inclusive seams share one height. Keep the highest crossing, then atlas order.
+		for spans: Array in [ground, Atlas.TOPS]:
+			for row: Array in spans:
+				if row[0] > x:
+					break
+				if x <= row[1] and old_y <= row[2] and y >= row[2] and (not grounded or y > row[2]):
+					y = row[2]
+					vy = 0
+					grounded = true
+					main_landing = spans == ground
+	elif (hazards and vy >= 0 and old_y <= LOOKOUT.position.y and y >= LOOKOUT.position.y
 			and x >= LOOKOUT.position.x and x <= LOOKOUT.end.x):
 		grounded = true
 		y = LOOKOUT.position.y
@@ -214,12 +238,13 @@ func step(action: int) -> void:
 	furthest = maxf(x, furthest)
 	if walking and vy < 0:
 		reward -= 0.5
-	while grounded and gaps + 1 < ground.size() and x >= ground[gaps + 1][0] + 8:
+	while (grounded and main_landing and gaps + 1 < ground.size()
+			and ground[gaps][1] < ground[gaps + 1][0] and x >= ground[gaps + 1][0] + 8):
 		gaps += 1
 		reward += 4
 	if grounded and x >= goal:
 		reason = "Goal"
-	elif hazard_hit or y > HEIGHT + 50:
+	elif hazard_hit or (Atlas.fallen(x, y) if level == EXPANDED else y > HEIGHT + 50):
 		reason = "Fall"
 	elif (timed and steps >= LIMIT) or (combat_bridge and steps >= COMBAT_LIMIT):
 		reason = "Timeout"

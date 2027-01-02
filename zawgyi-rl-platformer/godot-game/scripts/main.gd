@@ -8,6 +8,7 @@ var chapter_done := false
 var ending_requested := false
 enum DebugStart { SHRINE_1, SHRINE_2, SHRINE_3, COURAGE, TRUST, DETERMINATION, SANCTUARY, TAY, GUARDIAN, RELIC, RESULT, ENDING }
 var debug_run := false
+var preview_start := ""
 var journey_ticks := 0
 const Discovery = preload("res://scripts/relic_discovery.gd")
 const Sim = preload("res://scripts/environment.gd")
@@ -353,9 +354,18 @@ func _music() -> void:
 		_settings()
 
 
+# Explicit preview only. Existing story debug starts and AI always win.
+func _expanded_start() -> String:
+	if OS.is_debug_build():
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--expanded="):
+				return arg.trim_prefix("--expanded=").to_upper()
+	return ""
+
+
 func _menu_play(ai: bool) -> void:
 	# Temporarily ignore opening_seen on every human menu launch.
-	if ai or DisplayServer.get_name() == "headless":
+	if ai or _expanded_start() != "" or DisplayServer.get_name() == "headless":
 		play(ai)
 	else:
 		_show_story()
@@ -423,10 +433,17 @@ func _debug_menu() -> void:
 	screen.label(jumps, "Checkpoints", 14, Fantasy.MUTED)
 	for i in 3:
 		screen.button(jumps, ["I", "II", "III"][i], play.bind(false, i))
+	screen.label(body, "Expanded terrain", 16, Fantasy.GOLD)
+	var routes := GridContainer.new()
+	routes.columns = 3
+	body.add_child(routes)
+	for id: String in ["A1", "C9", "T12", "D22", "D29", "J37"]:
+		var route := screen.button(routes, id, play.bind(false, -1, id))
+		route.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	screen.button(footer, "Back to Pause Menu" if forest else "Main Menu", _back)
 
 
-func play(ai: bool, checkpoint := -1) -> void:
+func play(ai: bool, checkpoint := -1, route := "") -> void:
 	if checkpoint != -1 and (not OS.is_debug_build() or ai or checkpoint < 0 or checkpoint > DebugStart.ENDING):
 		return
 	get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
@@ -438,6 +455,12 @@ func play(ai: bool, checkpoint := -1) -> void:
 	chapter_done = false
 	ending_requested = checkpoint == DebugStart.ENDING
 	env = Sim.new() if ai else Sim.new(Sim.STORY, Sim.HUMAN_V2)
+	preview_start = ""
+	if OS.is_debug_build() and not ai and checkpoint == -1:
+		preview_start = route if route != "" else _expanded_start()
+	if preview_start != "":
+		env = Sim.new(Sim.EXPANDED, Sim.HUMAN_V2)
+		debug_run = true
 	forest = Forest.instantiate()
 	forest.layout = env
 	add_child(forest)
@@ -558,6 +581,8 @@ func _touch() -> void:
 	screen.pin(pads, left, Control.PRESET_BOTTOM_LEFT)
 	var touch_pads: Array[TouchPad] = []
 	for key: String in ["move_left", "move_right", "attack", "leap"]:
+		if key == "attack" and not env.hazards:
+			continue
 		var pad := TouchPad.new()
 		var diameter := 126.0 if key == "leap" else 102.0
 		pad.setup(key, diameter, diameter + 12.0)
@@ -735,7 +760,7 @@ func restart() -> void:
 		# Keep the selected policy instead of loading the catalog default.
 		_reset_episode(true)
 	else:
-		play(false)
+		play(false, -1, preview_start)
 
 
 func _reset_episode(start: bool, checkpoint := -1) -> void:
@@ -755,9 +780,14 @@ func _reset_episode(start: bool, checkpoint := -1) -> void:
 	env.reset()
 	var chapter_start := start and DisplayServer.get_name() != "headless"
 	var want_intro := chapter_start and not watching and not screen.reduced and not debug_run
-	trials_enabled = chapter_start and not watching
+	trials_enabled = chapter_start and env.level == Sim.STORY
 	visits_finished = 0
-	if debug_run:
+	if env.level == Sim.EXPANDED:
+		var feet := Sim.Atlas.start(preview_start)
+		env.x = feet.x
+		env.y = feet.y
+		env.furthest = feet.x
+	elif debug_run:
 		if checkpoint < DebugStart.COURAGE:
 			forest.checkpoints.prepare_checkpoint(env, checkpoint)
 			visits_finished = checkpoint + 2
@@ -766,7 +796,7 @@ func _reset_episode(start: bool, checkpoint := -1) -> void:
 			forest.checkpoints.prepare_section(env, section)
 			visits_finished = [1, 2, 3, 5, 4, 5, 5, 5][section]
 		_input_hold = not _inputs_released()
-	if not watching:
+	if env.level == Sim.STORY:
 		env.hazards.bolt.unlocked = debug_run
 		_sync_attack()
 		notice.reset()
@@ -984,7 +1014,7 @@ func _refresh() -> void:
 
 func _respawn() -> void:
 	deaths += 1
-	env.respawn(forest.checkpoints.spawn)
+	env.respawn(Sim.Atlas.start(preview_start) if env.level == Sim.EXPANDED else forest.checkpoints.spawn)
 	_clear_inputs()
 	_reset_pads()
 	_input_hold = false
@@ -1014,10 +1044,11 @@ func _update_score() -> void:
 	if watching or not mix.enabled:
 		return
 	# Hysteresis keeps short backtracks inside the current musical phrase.
+	var starts := Sim.Atlas.STARTS if env.level == Sim.EXPANDED else Atmosphere.STARTS
 	var next := maxi(0, section_index)
-	while next + 1 < SCORE.size() and env.x >= Atmosphere.STARTS[next + 1]:
+	while next + 1 < SCORE.size() and env.x >= starts[next + 1]:
 		next += 1
-	while next > 0 and env.x < Atmosphere.STARTS[next] - 120:
+	while next > 0 and env.x < starts[next] - 120:
 		next -= 1
 	if next != section_index:
 		section_index = next
@@ -1053,10 +1084,11 @@ func _physics_process(_delta: float) -> void:
 		_input_hold = false
 		_hold_key = -1
 	for i in range(speed if watching else 1):
-		env.step(policy.choose(env.observe()) if watching else (0 if _input_hold else controls.action()))
+		var action: int = policy.choose(env.observe()) if watching else (0 if _input_hold else controls.action())
+		env.step(action % Sim.ACTIONS.size() if env.level == Sim.EXPANDED else action)
 		if not watching:
 			_sync_attack()
-		if not watching and forest.checkpoints.advance(env):
+		if forest.checkpoints and forest.checkpoints.advance(env):
 			mix.accent(preload("res://assets/audio/sfx/progression/checkpoint-activate.wav"))
 			if forest.impact and not screen.reduced and not env.is_terminal():
 				forest.impact.pulse(18, true, true)
@@ -1167,6 +1199,8 @@ func _clear_inputs() -> void:
 
 
 func _sync_attack() -> void:
+	if not env.hazards:
+		return
 	var bolt := env.hazards.bolt
 	var pad: TouchPad = controls.regions.get("attack")
 	if pad:
@@ -2070,7 +2104,7 @@ func _scores(count: int, total: float) -> Array:
 
 
 func _result() -> void:
-	if not watching and env.reason == "Goal":
+	if env.level == Sim.STORY and env.reason == "Goal":
 		return
 	var won := env.reason == "Goal"
 	var body := _dialog("Result", 414 if watching else 328, Fantasy.DARK if won else Color("211a14fa"))

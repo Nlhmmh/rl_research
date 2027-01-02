@@ -1,5 +1,31 @@
 # Chapter I — Himavanta Forest: Complete Level Design Record
 
+## Expanded terrain preview · Phase 4.3.3
+
+The [route atlas](CHAPTER_1_EXPANSION_PLAN.md#route-atlas) and
+[raised tops](CHAPTER_1_EXPANSION_PLAN.md#raised-tops-and-joins) now describe
+the separate debug layout `forest_story_expanded_v1`. All 24,953 px, 34 gaps,
+five flush joins and 27 raised surfaces retain the planned dimensions.
+No jump strength or collision coordinates changed.
+
+| Approach | High route | Return |
+|---|---|---|
+| C4 / C5 | E1 tree and E2 root | Same bank |
+| C9 ruins | E3–E6 over two intact bridge pieces | C10 camp |
+| T12 tree | E7–E13 via the −30 crest | T15 |
+| T19 | E14 carved stone | T19 |
+| D22 dry falls | E15–E19 over the mineral channel | D24 above the y555 basin |
+| D29 ravine | E20–E24 above the lower trail | D31 |
+| J37 temple | B1–B3 | J37 floor |
+
+Only the ground and marked upper rims catch descending feet. Pillars,
+vines, channels, background steps and the canopy are decorative. The nine
+save anchors use the [planned positions](CHAPTER_1_EXPANSION_PLAN.md#saves-and-story-order).
+They grant no seals or retries. No enemies, traps, dialogue or duel run in
+this preview. See [manual starts](README.md#explore-the-expanded-forest--phase-433).
+
+## Original story and classic reference
+
 > **Scope.** This document describes Chapter I exactly as implemented in the
 > current working tree: the human **story layout** (`forest_story`, Human
 > Play) in full detail, plus the separate **classic layout**

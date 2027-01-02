@@ -20,6 +20,7 @@ const MY := {
 	"Arcane Bolt: tap the staff or press F.": "မှော်ကျည်ပစ်ရန် တောင်ဝှေးပုံ သို့မဟုတ် F ကိုနှိပ်ပါ။",
 	"Debug Tools": "စမ်းသပ်ကိရိယာများ",
 	"Campaign progress will not be saved.": "စမ်းကစားမှုကို သိမ်းမည်မဟုတ်ပါ။",
+	"Expanded terrain": "တိုးချဲ့ထားသော မြေပြင်",
 	"Jump to Section": "အပိုင်းရွေးရန်",
 	"Trial of Courage": "သတ္တိစမ်းသပ်မှု",
 	"Trial of Trust": "ယုံကြည်မှုစမ်းသပ်မှု",

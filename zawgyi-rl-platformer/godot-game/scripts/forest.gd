@@ -153,8 +153,15 @@ var reacting := false
 func _ready() -> void:
 	camera.set("world_width", layout.world_width)
 	camera.limit_right = int(layout.world_width)
-	if layout.level == Sim.STORY:
+	if layout.level != Sim.CLASSIC:
 		$ParallaxController.extend_sheets()
+		$Zawgyi.z_index = 4
+		$HeroFx.z_index = 5
+	if layout.level == Sim.EXPANDED:
+		camera.set("expanded", true)
+		camera.limit_top = -360
+		camera.limit_bottom = 900
+	if layout.level == Sim.STORY:
 		checkpoints = StoryForest.new()
 		add_child(checkpoints)
 		checkpoints.z_index = 1
@@ -176,15 +183,13 @@ func _ready() -> void:
 		veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		veil.color = Color("081f26", 0)
-		$Zawgyi.z_index = 4
-		$HeroFx.z_index = 5
 		$Stone.z_index = 3
 		$StoneFx.z_index = 3
 	# Foreground remains in camera space with automatic horizontal scroll.
 	var frame: Sprite2D = $FoliageFrame/Art
 	frame.scale = Vector2.ONE * Sim.HEIGHT / frame.texture.get_height()
 	var continuation := frame.duplicate() as Sprite2D
-	if checkpoints:
+	if layout.level != Sim.CLASSIC:
 		# 1991 source pixels at the existing scale give an exact 1485 px repeat.
 		const OVERLAP := 181
 		frame.region_enabled = true
@@ -220,6 +225,11 @@ func _ready() -> void:
 		stone_fx.hide()
 		stone_fx.process_mode = PROCESS_MODE_DISABLED
 	else:
+		if layout.level == Sim.EXPANDED and DisplayServer.get_name() != "headless":
+			atmosphere = Atmosphere.new()
+			add_child(atmosphere)
+			move_child(atmosphere, $Platforms.get_index())
+			atmosphere.setup(layout, null, Vector2.ZERO)
 		stone.sprite_frames = SpriteFrames.new()
 		clip(stone, "shine", STONE, 0, 9, 8)
 		_stone_base_y = layout.surface(layout.ground.size() - 1) - 17
@@ -741,7 +751,8 @@ func prepare_encounter() -> void:
 func restore_story(env: Sim) -> void:
 	if magic:
 		magic.bursts.clear()
-	traps.voice.stop()
+	if traps:
+		traps.voice.stop()
 	cancel_fall_death()
 	_fog_reset()
 	_reset_fall_death_visual()
@@ -751,7 +762,7 @@ func restore_story(env: Sim) -> void:
 	_camera_snap_pending = true
 	render(env)
 	_set_loop_volumes(env.x)
-	if veil.color.a > 0:
+	if veil and veil.color.a > 0:
 		return_fade = veil.create_tween().set_trans(Tween.TRANS_SINE)
 		return_fade.tween_property(veil, "color:a", 0.0, 0.12 if reduced_motion else 0.24)
 
@@ -789,10 +800,10 @@ func render(env: Sim) -> void:
 	if traps:
 		traps.sync(env.steps, camera.get_screen_center_position().x,
 			view.x, reduced_motion, 0.0, _can_play() and not env.is_terminal())
-	if checkpoints:
+	if layout.level != Sim.CLASSIC:
 		ambience.position.x = clampf(camera.position.x - Sim.WIDTH / 2, 0, layout.world_width - Sim.WIDTH)
 	if not _fall_death_active:
-		hero.position = Vector2(env.x, minf(env.y, Sim.HEIGHT - 12))
+		hero.position = Vector2(env.x, env.y if layout.level == Sim.EXPANDED else minf(env.y, Sim.HEIGHT - 12))
 		if env.vx != 0.0:
 			hero.flip_h = env.vx < 0
 	stone.visible = layout.level != Sim.STORY and env.reason != "Goal"
@@ -887,7 +898,8 @@ func render(env: Sim) -> void:
 			hero_fx.call("burst", true, strength)
 			if not magic:
 				hero_fx.call("squash_on", hero, strength * (0.4 if reduced_motion else 1.0))
-			if prev_vy > LAND_SHAKE_VY and not reduced_motion and (not impact or impact.kind == &""):
+			if (layout.level != Sim.EXPANDED and prev_vy > LAND_SHAKE_VY
+					and not reduced_motion and (not impact or impact.kind == &"")):
 				_land_offset = 2.5 * strength
 		if env.vy == -390.0:
 			if impact and not reduced_motion:

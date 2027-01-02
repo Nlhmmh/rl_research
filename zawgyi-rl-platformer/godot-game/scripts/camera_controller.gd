@@ -19,6 +19,8 @@ const VICTORY_ZOOM_DURATION := 0.9
 const ZOOM_SMOOTHING_SPEED := 9.0
 const MIN_VISIBLE_WIDTH := 460.0
 
+var expanded := false
+var _stable := Vector2.ZERO
 var world_width := Sim.WIDTH
 var _target_feet := Vector2(Sim.SPAWN, Sim.FLOOR_Y)
 var _target_vx := 0.0
@@ -99,6 +101,10 @@ func refresh_zoom_target(snap: bool = false) -> void:
 	if params.is_empty():
 		return
 	_zoom_target = float(params["zoom"])
+	if expanded:
+		# Keep the same scale through forks, jumps and landmark boundaries.
+		var viewport := get_viewport_rect().size
+		_zoom_target = minf(viewport.x / 560.0, viewport.y / 440.0)
 	if snap:
 		zoom = Vector2.ONE * _zoom_target
 
@@ -123,6 +129,8 @@ func reset_smoothing_state() -> void:
 
 func set_follow_target(feet: Vector2, vx: float, grounded: bool, speed_multiplier: int, snap := false) -> void:
 	_target_feet = feet
+	if grounded or snap:
+		_stable = feet
 	_target_vx = vx
 	_grounded = grounded
 	_speed_multiplier = maxf(1.0, float(speed_multiplier))
@@ -158,12 +166,38 @@ func _ground_anchor_y() -> float:
 func _clamp_to_world(center: Vector2, vis: Vector2) -> Vector2:
 	var half := vis * 0.5
 	center.x = world_width * 0.5 if vis.x >= world_width else clampf(center.x, half.x, world_width - half.x)
+	if expanded:
+		center.y = 270.0 if vis.y >= 1260 else clampf(center.y, -360 + half.y, 900 - half.y)
+		return center
 	center.y = Sim.HEIGHT * 0.5 if vis.y >= Sim.HEIGHT else clampf(center.y, half.y, Sim.HEIGHT - half.y)
 	return center
 
 
+func _trail_position(vis: Vector2) -> Vector2:
+	# A steady lead keeps the landing visible without pulling back when
+	# the player brakes, changes direction briefly or reaches another bank.
+	var lead := minf(56.0, vis.x * 0.1)
+	var floor_y := _stable.y
+	# The normal framing already fits all main-bank drops. Ease down only
+	# where an upper exit would put the lower trail near the bottom edge.
+	for row: Array in Sim.Atlas.TOPS:
+		if row[0] > _stable.x:
+			break
+		if _stable.x <= row[1] and _stable.y == row[2] and row[3] in ["E6", "E13", "E19", "E24"]:
+			var lower: float = Sim.Atlas.BANKS[row[4] - 1][2]
+			var reveal := maxf(0, lower - floor_y + 48 - vis.y * 0.35)
+			floor_y += reveal * smoothstep(row[1] - 180, row[1], _stable.x)
+			break
+	# Keep takeoff height through a normal jump. Track falling feet once
+	# they pass the reference plane, including drops from either side.
+	var anchor := maxf(floor_y, _target_feet.y) - vis.y * 0.15
+	return _clamp_to_world(Vector2(_target_feet.x + lead, anchor), vis)
+
+
 func _desired_position(snap: bool) -> Vector2:
 	var vis := visible_size()
+	if expanded:
+		return _trail_position(vis)
 	if snap or _grounded:
 		_anchor_y = _ground_anchor_y()
 	elif not _reduced_motion:
@@ -191,19 +225,25 @@ func _process(delta: float) -> void:
 	if _frozen or not _has_target:
 		return
 	var vis := visible_size()
-	if not _reduced_motion:
+	if not _reduced_motion and not expanded:
 		_look_target = LOOK_AHEAD_FRACTION * vis.x * signf(_target_vx)
 	else:
 		_look_target = 0.0
 	var scaled_delta := delta * _speed_multiplier
 	_look = lerpf(_look, _look_target, 1.0 - exp(-LOOK_SMOOTHING_SPEED * scaled_delta))
 	var desired := _desired_position(false)
-	if absf(desired.x - position.x) < DEAD_ZONE_X_FRACTION * 0.5 * vis.x:
+	if not expanded and absf(desired.x - position.x) < DEAD_ZONE_X_FRACTION * 0.5 * vis.x:
 		desired.x = position.x
 	if absf(desired.y - position.y) < 0.5:
 		desired.y = position.y
 	var weight := 1.0 - exp(-POSITION_SMOOTHING_SPEED * scaled_delta)
-	position = _clamp_to_world(position.lerp(desired, weight), vis)
+	var next := position.lerp(desired, weight)
+	if expanded:
+		# Landing changes the grounded reference in one tick. Limit camera
+		# travel independently of the horizontal follow and render rate.
+		var rate := 360.0 if desired.y > position.y else 240.0
+		next.y = move_toward(position.y, next.y, rate * scaled_delta)
+	position = _clamp_to_world(next, vis)
 	if _impact_active:
 		offset = _clamp_to_world(position + offset, vis) - position
 

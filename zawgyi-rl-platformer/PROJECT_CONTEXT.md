@@ -9,6 +9,33 @@ what the project **is now**; design rationale is consolidated in
 Paths are relative to `zawgyi-rl-platformer/` unless prefixed with `/`
 (repository root).
 
+## Phase 4.3.3 · opt-in terrain preview
+
+The campaign descriptions below still refer to the original story. The
+[expanded preview](README.md#explore-the-expanded-forest--phase-433) uses
+`Sim.new(Sim.EXPANDED, Sim.HUMAN_V2)` and revision `story-expanded-v1`.
+[Atlas data](godot-game/scripts/expanded_layout.gd) supplies the 40 banks,
+27 raised tops, nine inactive save locations and arena markers. The existing
+60 Hz simulator selects the highest descending crossing at tick-end x.
+Shared endpoints support continuous walking. Raised landings and the five
+final seams give no gap credit. Falls end below y740 or 185 px below the
+lower adjacent bank in a gap. The preview ends at x24513. Retries return
+to the selected debug start. There is no bridge, policy or campaign write path
+for this layout.
+
+The renderer keeps the measured bank anchors, adds shaded cliff extensions
+and uses [landmark crops](godot-game/scripts/terrain/expanded_art.gd) for the
+new routes. The expanded camera uses y −360…900, a 560×360 minimum view,
+grounded framing, drop previews and a brief wide tree approach. Six parallax
+layers retain their travel rates. Extra bleed covers vertical travel, and
+the foreground follows the viewport edges. The expanded atmosphere uses
+section starts at 0, 1898, 6993, 12943 and 20563 with waterfall animation off.
+
+Godot 4.8 passed the focused route test and original game checks, including
+both legacy policies. Manual device checks and full-length play remain open.
+See the [asset audit](CHAPTER_1_EXPANSION_PLAN.md#phase-433-implementation-record)
+for source discrepancies and follow-up work.
+
 ## 1. Overview
 
 Nathan's reinforcement-learning research project is an educational 2D

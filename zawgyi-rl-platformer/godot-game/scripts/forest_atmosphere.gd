@@ -26,10 +26,12 @@ const PROFILES := [
 	Vector4(0.3, 1.08, 0.18, 0.48), # Sanctuary
 ]
 
-static func profile(x: float) -> Vector4:
+var expanded := false
+
+static func profile(x: float, starts: Array = STARTS) -> Vector4:
 	var value: Vector4 = PROFILES[0]
-	for i in range(1, STARTS.size()):
-		var start := float(STARTS[i])
+	for i in range(1, starts.size()):
+		var start := float(starts[i])
 		value = value.lerp(PROFILES[i], smoothstep(start - 220, start + 220, x))
 	return value
 
@@ -59,6 +61,7 @@ var tier := Fx.MEDIUM
 @onready var ambience: Node2D = $"../Ambience"
 
 func setup(layout: Sim, story: Story, altar: Vector2) -> void:
+	expanded = layout.level == Sim.EXPANDED
 	rng.seed = 74231
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	rooted.shader = WIND
@@ -77,7 +80,7 @@ func setup(layout: Sim, story: Story, altar: Vector2) -> void:
 		available.append(sprite)
 	for i in layout.ground.size():
 		var segment: Array = layout.ground[i]
-		var count := 6 if i == 16 else 1
+		var count := 6 if not expanded and i == 16 else 1
 		for j in count:
 			var x := lerpf(segment[0], segment[1], (j + rng.randf_range(0.32, 0.68)) / count)
 			var patch := Sprite2D.new()
@@ -88,10 +91,13 @@ func setup(layout: Sim, story: Story, altar: Vector2) -> void:
 			patch.position = Vector2(x, layout.surface(i) - patch.scale.y * 125)
 			patch.flip_h = rng.randf() < 0.5
 			add_child(patch)
-			if i in [0, 1, 2, 4, 5, 7, 9, 11, 16]:
+			if (expanded and i % 2 == 0) or i in [0, 1, 2, 4, 5, 7, 9, 11, 16]:
 				var art := GOLD if i < 7 or (i == 16 and j == 3) else MYSTIC
 				for k in rng.randi_range(1, 3):
 					_insect(patch.position + Vector2(12 * (k - 1), -10), art, k == 2)
+	if expanded:
+		apply_quality(tier, false)
+		return
 	for prop: Array in Story.PROPS:
 		if prop[2] in [Story.CAPS, Story.RUINS, Story.ARCH, Story.GUARD]:
 			var base := Vector2(layout.ground[prop[0]][0] + prop[1], layout.surface(prop[0]))
@@ -135,8 +141,10 @@ func _build_layers() -> void:
 			bank.flip_h = (i % 2 == 1) != (i >= 2)
 			layer.add_child(bank)
 			banks.append(bank)
-	for x in range(60, 11200, 560):
-		_rect(self, Rect2(x + rng.randf_range(-90, 90), -50, 352, 480), light)
+	for x in range(60, 24953 if expanded else 11200, 560):
+		_rect(self, Rect2(x + rng.randf_range(-90, 90), -260 if expanded else -50, 352, 900 if expanded else 480), light)
+	if expanded:
+		return
 	# Measured in 2172x724 source pixels. Each ribbon follows a separate drop.
 	var near_layer := $"../MidgroundBackground/ForestNear"
 	_drop(near_layer, Rect2(168, 491, 64, 108), -0.44)
@@ -206,7 +214,7 @@ func _wind(strength: float) -> void:
 func _process(delta: float) -> void:
 	elapsed += delta
 	_update_butterflies(delta)
-	var p := profile(hero.position.x)
+	var p := profile(hero.position.x, Sim.Atlas.STARTS if expanded else STARTS)
 	var gust := smoothstep(0.71, 1.0, sin(elapsed * 0.77) * cos(elapsed * 0.24))
 	_wind(p.x * (1.0 + 0.58 * gust))
 	light.set_shader_parameter("sunlight", p.y)

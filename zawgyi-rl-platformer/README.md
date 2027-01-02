@@ -129,6 +129,25 @@ The optional Python combat bridge reports simulation `story-combat-v3`.
 It retains the combat-v1 actions and 67 observations. Patrol locations and
 the route have changed. Keep comparisons within the same simulation version.
 
+### Explore the expanded forest · Phase 4.3.3
+
+In a Godot debug build, open **Debug Tools → Expanded terrain**. Choose
+A1 for the entrance, C9 for the ruins, T12 for the tree, D22 for the dry
+falls, D29 for the upper ravine or J37 for the empty arena. Hold jump through
+the apex and release before the next jump. At the end of a high path, step
+off the right lip and release direction to drop onto the bank below.
+
+For a specific [atlas](CHAPTER_1_EXPANSION_PLAN.md#route-atlas) bank, raised
+top or checkpoint, launch with its ID and select **Play Game**.
+
+```sh
+"$GODOT" --path godot-game -- --expanded=E12
+```
+
+Falls return to the selected start. The nine checkpoint positions are inactive.
+This preview skips story, saves, hazards and combat. Its goal is a temporary
+finish marker. Normal Play Game and Watch AI keep their original layouts.
+
 ## Train and evaluate
 
 Use Python 3.10+ and the same Godot binary. Set `GODOT` to its absolute path if
